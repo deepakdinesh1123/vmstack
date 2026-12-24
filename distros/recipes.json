@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "distros": [
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu 24.04 LTS",
+      "description": "Ubuntu Noble Numbat (aarch64) with apt package manager",
+      "badge": "U",
+      "shell": "/bin/bash",
+      "source": {
+        "kind": "lxc",
+        "distro": "ubuntu",
+        "release": "noble",
+        "arch": "arm64"
+      },
+      "postExtract": [
+        "rm -f \"$ROOTFS/etc/resolv.conf\"",
+        "printf 'nameserver 1.1.1.1\\nnameserver 8.8.8.8\\n' > \"$ROOTFS/etc/resolv.conf\""
+      ]
+    },
+    {
+      "id": "arch",
+      "name": "Arch Linux",
+      "description": "Rolling-release Arch Linux (aarch64) with pacman",
+      "badge": "Ar",
+      "shell": "/bin/bash",
+      "source": {
+        "kind": "lxc",
+        "distro": "archlinux",
+        "release": "current",
+        "arch": "arm64",
+        "fallbackUrls": [
+          "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
+          "https://ca.us.mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz"
+        ]
+      },
+      "postExtract": [
+        "mkdir -p \"$ROOTFS/etc/pacman.d\"",
+        "printf 'Server = http://mirror.archlinuxarm.org/$arch/$repo\\n' > \"$ROOTFS/etc/pacman.d/mirrorlist\""
+      ]
+    },
+    {
+      "id": "fedora",
+      "name": "Fedora",
+      "description": "Fedora Linux (aarch64) with dnf package manager",
+      "badge": "F",
+      "shell": "/bin/bash",
+      "source": {
+        "kind": "lxc",
+        "distro": "fedora",
+        "release": "41",
+        "arch": "arm64"
+      }
+    },
+    {
+      "id": "opensuse",
+      "name": "openSUSE Tumbleweed",
+      "description": "Rolling-release openSUSE Tumbleweed (aarch64) with zypper",
+      "badge": "S",
+      "shell": "/bin/bash",
+      "source": {
+        "kind": "lxc",
+        "distro": "opensuse",
+        "release": "tumbleweed",
+        "arch": "arm64"
+      }
+    },
+    {
+      "id": "void",
+      "name": "Void Linux",
+      "description": "Independent rolling-release Void Linux (aarch64) with xbps",
+      "badge": "V",
+      "shell": "/bin/sh",
+      "source": {
+        "kind": "lxc",
+        "distro": "voidlinux",
+        "release": "current",
+        "arch": "arm64"
+      }
+    }
+  ]
+}

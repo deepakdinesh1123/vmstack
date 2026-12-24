@@ -1,0 +1,118 @@
+import { Boxes, Disc3, Network, Settings, Terminal } from 'lucide-react'
+import type { WispTelemetrySnapshot } from '../../shared/types'
+import { cn } from '../lib/utils'
+
+export type NavSection = 'machines' | 'images' | 'network' | 'settings'
+
+interface SidebarProps {
+  activeSection: NavSection
+  onSelectSection: (section: NavSection) => void
+  runningCount: number
+  wisp: WispTelemetrySnapshot | null
+  isMac: boolean
+}
+
+export function Sidebar({
+  activeSection,
+  onSelectSection,
+  runningCount,
+  wisp,
+  isMac
+}: SidebarProps) {
+  const navItems: Array<{
+    id: NavSection
+    label: string
+    icon: typeof Boxes
+    badge?: number
+  }> = [
+    { id: 'machines', label: 'Machines', icon: Boxes, badge: runningCount },
+    { id: 'images', label: 'Images', icon: Disc3 },
+    { id: 'network', label: 'Network', icon: Network }
+  ]
+
+  return (
+    <aside className="flex h-full w-[200px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]">
+      {/* Top draggable titlebar area */}
+      <div
+        className={cn(
+          'titlebar-drag flex items-center gap-2 px-3.5',
+          isMac ? 'h-[46px] pt-3 pl-[78px]' : 'h-[44px]'
+        )}
+      >
+        <div className="flex h-5 w-5 items-center justify-center rounded-md bg-[#5E6AD2] text-white shadow-xs">
+          <Terminal className="h-3 w-3" />
+        </div>
+        <span className="text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
+          VMStack
+        </span>
+      </div>
+
+      {/* Primary navigation */}
+      <nav className="flex-1 space-y-0.5 px-2 py-2">
+        {navItems.map((item) => {
+          const Icon = item.icon
+          const active = activeSection === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectSection(item.id)}
+              className={cn(
+                'flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer',
+                active
+                  ? 'bg-[var(--bg-active)] text-[#7C86E8]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <Icon className="h-3.5 w-3.5" />
+                {item.label}
+              </span>
+              {item.badge !== undefined && item.badge > 0 && (
+                <span className="font-mono-nums rounded-full bg-emerald-500/15 px-1.5 py-0.2 text-[10.5px] font-semibold text-emerald-400">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </nav>
+
+      {/* Bottom Wisp status pill & Settings */}
+      <div className="border-t border-[var(--border-subtle)] p-2 space-y-1">
+        <button
+          type="button"
+          onClick={() => onSelectSection('network')}
+          className="flex w-full items-center justify-between rounded-md bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[11.5px] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                wisp?.running ? 'bg-emerald-500' : 'bg-zinc-500'
+              )}
+            />
+            Wisp Proxy
+          </span>
+          <span className="font-mono-nums text-[11px] text-[var(--text-muted)]">
+            {wisp?.running ? `:${wisp.port}` : 'off'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectSection('settings')}
+          className={cn(
+            'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer',
+            activeSection === 'settings'
+              ? 'bg-[var(--bg-active)] text-[#7C86E8]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+          )}
+        >
+          <Settings className="h-3.5 w-3.5" />
+          Settings
+        </button>
+      </div>
+    </aside>
+  )
+}

@@ -1,0 +1,108 @@
+name: Build & Publish Distro Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: 'Distro ID from distros/recipes.json (or "all" to build every distro)'
+        required: true
+        default: 'all'
+        type: string
+      release_tag:
+        description: 'GitHub Release tag to publish .erofs images & distros.json to'
+        required: true
+        default: 'distros-latest'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compute distro build matrix
+        id: set-matrix
+        run: |
+          if [ "${{ inputs.distro }}" = "all" ]; then
+            MATRIX=$(jq -c '[.distros[].id]' distros/recipes.json)
+          else
+            # Validate requested distro exists in distros/recipes.json
+            jq -e --arg id "${{ inputs.distro }}" '.distros[] | select(.id == $id)' distros/recipes.json >/dev/null
+            MATRIX=$(jq -cn --arg id "${{ inputs.distro }}" '[$id]')
+          fi
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install EROFS & archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y erofs-utils jq curl xz-utils
+
+      - name: Build ${{ matrix.distro }}.erofs
+        run: |
+          chmod +x scripts/build-distro-image.sh
+          ./scripts/build-distro-image.sh "${{ matrix.distro }}" dist-out
+
+      - name: Upload built image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: distro-${{ matrix.distro }}
+          path: dist-out/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all built distro artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: distro-*
+          merge-multiple: true
+
+      - name: Fetch existing distros.json (to preserve previously published distros on single-distro builds)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${{ inputs.release_tag }}" -p "distros.json" -O existing-distros.json 2>/dev/null || echo '{"version":1,"distros":[]}' > existing-distros.json
+
+      - name: Generate merged distros.json manifest
+        run: |
+          BASE_URL="https://github.com/${{ github.repository }}/releases/download/${{ inputs.release_tag }}"
+          jq -s --arg baseUrl "$BASE_URL" '
+            .[0].distros as $existing |
+            (.[1:] | map(. + { url: ($baseUrl + "/" + .file) })) as $fresh |
+            ($fresh | map(.id)) as $freshIds |
+            {
+              version: 1,
+              updatedAt: (now | todate),
+              distros: (($existing | map(select(.id as $i | $freshIds | index($i) | not))) + $fresh | sort_by(.id))
+            }
+          ' existing-distros.json release-assets/*.meta.json > release-assets/distros.json
+          cat release-assets/distros.json
+
+      - name: Publish to GitHub Release (${{ inputs.release_tag }})
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view "${{ inputs.release_tag }}" >/dev/null 2>&1; then
+            gh release create "${{ inputs.release_tag }}" \
+              --title "VMStack Distro Images (${{ inputs.release_tag }})" \
+              --notes "Pre-built aarch64 EROFS (kwroot) Linux images for VMStack."
+          fi
+          gh release upload "${{ inputs.release_tag }}" release-assets/*.erofs release-assets/distros.json --clobber
