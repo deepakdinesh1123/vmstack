@@ -103,6 +103,8 @@ export class DistroManager {
       const progress = this.activeDownloads.get(entry.id)
       result.push({
         id: entry.id,
+        baseDistro: entry.baseDistro,
+        variant: entry.variant ?? (entry.id.endsWith('-desktop') ? 'desktop' : 'terminal'),
         name: entry.name,
         description: entry.description,
         badge: entry.badge,

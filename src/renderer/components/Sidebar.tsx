@@ -1,6 +1,49 @@
-import { Boxes, Disc3, Network, Settings, Terminal } from 'lucide-react'
+import { Boxes, Disc3, Network, Settings } from 'lucide-react'
 import type { WispTelemetrySnapshot } from '../../shared/types'
 import { cn } from '../lib/utils'
+
+function VmstackLogo() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="shrink-0"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="vmstack-grad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#818CF8" />
+          <stop offset="100%" stopColor="#4F46E5" />
+        </linearGradient>
+      </defs>
+      <rect width="24" height="24" rx="6" fill="url(#vmstack-grad)" />
+      <path
+        d="M12 5.5L18.5 9L12 12.5L5.5 9L12 5.5Z"
+        fill="white"
+        fillOpacity="0.95"
+      />
+      <path
+        d="M5.5 12.5L12 16L18.5 12.5"
+        stroke="white"
+        strokeOpacity="0.8"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.5 16L12 19.5L18.5 16"
+        stroke="white"
+        strokeOpacity="0.5"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
 
 export type NavSection = 'machines' | 'images' | 'network' | 'settings'
 
@@ -32,17 +75,13 @@ export function Sidebar({
 
   return (
     <aside className="flex h-full w-[200px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]">
-      {/* Top draggable titlebar area */}
-      <div
-        className={cn(
-          'titlebar-drag flex items-center gap-2 px-3.5',
-          isMac ? 'h-[46px] pt-3 pl-[78px]' : 'h-[44px]'
-        )}
-      >
-        <div className="flex h-5 w-5 items-center justify-center rounded-md bg-[#5E6AD2] text-white shadow-xs">
-          <Terminal className="h-3 w-3" />
-        </div>
-        <span className="text-[13px] font-semibold tracking-tight text-[var(--text-primary)]">
+      {/* Top draggable titlebar space for macOS traffic lights */}
+      {isMac && <div className="titlebar-drag h-[34px] shrink-0" />}
+
+      {/* Brand header */}
+      <div className="titlebar-drag flex items-center gap-2.5 px-3.5 py-2.5">
+        <VmstackLogo />
+        <span className="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]">
           VMStack
         </span>
       </div>

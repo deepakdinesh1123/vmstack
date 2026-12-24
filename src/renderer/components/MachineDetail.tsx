@@ -1,4 +1,6 @@
 import {
+  ArrowRight,
+  Check,
   Copy,
   ExternalLink,
   FolderOpen,
@@ -53,7 +55,10 @@ export function MachineDetail({
 }: MachineDetailProps) {
   const [tab, setTab] = useState<DetailTab>('terminal')
   const [logs, setLogs] = useState<VmLogEvent[]>([])
-  const [newGuestPath, setNewGuestPath] = useState('/mnt/shared')
+  const [pendingHostPath, setPendingHostPath] = useState('')
+  const [pendingGuestPath, setPendingGuestPath] = useState('')
+  const [pendingReadOnly, setPendingReadOnly] = useState(false)
+  const [copiedMountId, setCopiedMountId] = useState<string | null>(null)
   const [newHostPort, setNewHostPort] = useState('8080')
   const [newGuestPort, setNewGuestPort] = useState('80')
 
@@ -73,27 +78,72 @@ export function MachineDetail({
     }
   }, [vm.id])
 
+  useEffect(() => {
+    if (!vm.guiEnabled && tab === 'display') {
+      setTab('terminal')
+    }
+  }, [vm.guiEnabled, tab])
+
   const isRunning = vm.runtime.status === 'running'
   const isBusy = vm.runtime.status === 'starting' || vm.runtime.status === 'stopping'
 
   const tabs: Array<{ id: DetailTab; label: string; icon: typeof TerminalSquare }> = [
     { id: 'terminal', label: 'Terminal', icon: TerminalSquare },
-    { id: 'display', label: 'Display', icon: Monitor },
+    ...(vm.guiEnabled ? [{ id: 'display' as const, label: 'Display', icon: Monitor }] : []),
     { id: 'info', label: 'Info', icon: Info },
     { id: 'mounts', label: 'Mounts', icon: FolderOpen },
     { id: 'network', label: 'Ports & Network', icon: Network },
     { id: 'logs', label: 'Logs', icon: ScrollText }
   ]
 
-  const handleAddMount = async () => {
+  const suggestGuestPath = (hostPath: string): string => {
+    const rawBase = hostPath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || 'shared'
+    const slug = rawBase.toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || 'shared'
+    const existing = new Set(vm.mounts.map((m) => m.guestPath))
+    let candidate = `/mnt/${slug}`
+    let n = 2
+    while (existing.has(candidate)) {
+      candidate = `/mnt/${slug}-${n++}`
+    }
+    return candidate
+  }
+
+  const handleBrowseMountFolder = async () => {
     const folder = await window.vmstack.selectFolder()
     if (!folder) return
-    const guestPath = newGuestPath.trim() || '/mnt/shared'
+    setPendingHostPath(folder)
+    setPendingGuestPath(suggestGuestPath(folder))
+  }
+
+  const normalizedGuestPath = pendingGuestPath.trim()
+  const isDuplicateGuestPath =
+    normalizedGuestPath.length > 0 && vm.mounts.some((m) => m.guestPath === normalizedGuestPath)
+  const isInvalidGuestPath =
+    normalizedGuestPath.length > 0 && !normalizedGuestPath.startsWith('/')
+
+  const handleAddMount = async () => {
+    if (!pendingHostPath || !normalizedGuestPath || isDuplicateGuestPath || isInvalidGuestPath) {
+      return
+    }
     const nextMounts = [
       ...vm.mounts,
-      { id: crypto.randomUUID(), hostPath: folder, guestPath, readOnly: false }
+      {
+        id: crypto.randomUUID(),
+        hostPath: pendingHostPath,
+        guestPath: normalizedGuestPath,
+        readOnly: pendingReadOnly
+      }
     ]
     await onUpdate(vm.id, { mounts: nextMounts })
+    setPendingHostPath('')
+    setPendingGuestPath('')
+    setPendingReadOnly(false)
+  }
+
+  const handleCopyGuestPath = (id: string, guestPath: string) => {
+    void navigator.clipboard?.writeText(guestPath)
+    setCopiedMountId(id)
+    setTimeout(() => setCopiedMountId((prev) => (prev === id ? null : prev)), 1500)
   }
 
   const handleAddPortForward = async () => {
@@ -125,7 +175,8 @@ export function MachineDetail({
               </span>
             </div>
             <div className="font-mono-nums text-[11px] text-[var(--text-muted)]">
-              {vm.distro} • aarch64 (kwemu) • {formatMemory(vm.memoryMiB)} RAM • {vm.cpus} vCPU
+              {vm.distro} • {vm.guiEnabled ? 'Desktop + Terminal' : 'Terminal Only'} •{' '}
+              {formatMemory(vm.memoryMiB)} RAM • {vm.cpus} vCPU
             </div>
           </div>
         </div>
@@ -243,6 +294,19 @@ export function MachineDetail({
                 </div>
               </div>
               <div className="flex items-center justify-between px-4 py-2.5">
+                <div>
+                  <span className="text-[var(--text-secondary)]">Desktop GUI (Display tab)</span>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    Uses pre-built Desktop image with Xorg + Fluxbox on next restart.
+                  </div>
+                </div>
+                <Switch
+                  checked={vm.guiEnabled}
+                  disabled={vm.distro === 'base'}
+                  onCheckedChange={(checked) => void onUpdate(vm.id, { guiEnabled: checked })}
+                />
+              </div>
+              <div className="flex items-center justify-between px-4 py-2.5">
                 <span className="text-[var(--text-secondary)]">Auto-start on app launch</span>
                 <Switch
                   checked={vm.autoStart}
@@ -269,51 +333,176 @@ export function MachineDetail({
         )}
 
         {tab === 'mounts' && (
-          <div className="h-full overflow-y-auto p-5 space-y-4 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <Input
-                value={newGuestPath}
-                onChange={(e) => setNewGuestPath(e.target.value)}
-                placeholder="/mnt/shared"
-                className="max-w-[200px] font-mono-nums"
-              />
-              <Button variant="primary" size="md" onClick={() => void handleAddMount()}>
-                <FolderOpen className="h-3.5 w-3.5" />
-                Add Host Folder
-              </Button>
-            </div>
+          <div className="h-full overflow-y-auto p-5 space-y-5 max-w-2xl">
+            {/* Guided Add Mount Card */}
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3.5">
+              <div>
+                <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                  Share a Host Folder
+                </div>
+                <div className="text-[11.5px] text-[var(--text-muted)]">
+                  Pick a folder from your computer and choose where it appears inside{' '}
+                  <span className="font-mono-nums">{vm.name}</span>.
+                  {isRunning ? ' Mounts apply immediately.' : ' Mounts apply when started.'}
+                </div>
+              </div>
 
-            {vm.mounts.length === 0 ? (
-              <p className="text-[12px] text-[var(--text-muted)]">
-                No host folders mounted. Added mounts take effect on next machine start.
-              </p>
-            ) : (
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] divide-y divide-[var(--border-subtle)]">
-                {vm.mounts.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between px-4 py-2.5 gap-3">
-                    <div className="min-w-0">
-                      <div className="font-mono-nums truncate text-[12px] text-[var(--text-primary)]">
-                        {m.hostPath}
-                      </div>
-                      <div className="font-mono-nums text-[11px] text-[var(--text-muted)]">
-                        → {m.guestPath} {m.readOnly ? '(read-only)' : '(read-write)'}
-                      </div>
-                    </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                    1. Host Folder (Your Computer)
+                  </label>
+                  <div className="flex gap-1.5">
+                    <Input
+                      readOnly
+                      value={pendingHostPath}
+                      placeholder="Choose a folder..."
+                      onClick={() => void handleBrowseMountFolder()}
+                      className="font-mono-nums cursor-pointer"
+                    />
                     <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() =>
-                        void onUpdate(vm.id, {
-                          mounts: vm.mounts.filter((item) => item.id !== m.id)
-                        })
-                      }
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      onClick={() => void handleBrowseMountFolder()}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <FolderOpen className="h-3.5 w-3.5" />
+                      Browse
                     </Button>
                   </div>
-                ))}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                    2. Mount Path Inside Linux
+                  </label>
+                  <Input
+                    value={pendingGuestPath}
+                    onChange={(e) => setPendingGuestPath(e.target.value)}
+                    placeholder="/mnt/my-folder"
+                    className="font-mono-nums"
+                  />
+                </div>
               </div>
-            )}
+
+              {isDuplicateGuestPath && (
+                <p className="text-[11.5px] text-amber-400">
+                  <span className="font-mono-nums">{normalizedGuestPath}</span> is already mounted.
+                  Choose a different Linux path.
+                </p>
+              )}
+              {isInvalidGuestPath && (
+                <p className="text-[11.5px] text-red-400">
+                  Linux mount path must start with <span className="font-mono-nums">/</span>.
+                </p>
+              )}
+
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)] cursor-pointer">
+                  <Switch checked={pendingReadOnly} onCheckedChange={setPendingReadOnly} />
+                  Read-only
+                </label>
+
+                <Button
+                  variant="primary"
+                  size="md"
+                  disabled={
+                    !pendingHostPath ||
+                    !normalizedGuestPath ||
+                    isDuplicateGuestPath ||
+                    isInvalidGuestPath
+                  }
+                  onClick={() => void handleAddMount()}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Mount Folder
+                </Button>
+              </div>
+            </div>
+
+            {/* Active / Configured Mounts */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Mounted Folders ({vm.mounts.length})
+                </h3>
+              </div>
+
+              {vm.mounts.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[var(--border-subtle)] px-4 py-8 text-center text-[12px] text-[var(--text-muted)]">
+                  No folders shared with this machine yet.
+                </div>
+              ) : (
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] divide-y divide-[var(--border-subtle)]">
+                  {vm.mounts.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between px-4 py-3 gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono-nums text-[12px]">
+                          <span className="truncate max-w-[260px] text-[var(--text-secondary)]" title={m.hostPath}>
+                            {m.hostPath}
+                          </span>
+                          <ArrowRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {m.guestPath}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <span
+                            className={cn(
+                              'rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+                              isRunning
+                                ? 'bg-emerald-500/15 text-emerald-400'
+                                : 'bg-zinc-500/15 text-zinc-400'
+                            )}
+                          >
+                            {isRunning ? 'Mounted live' : 'Mounts on start'}
+                          </span>
+                          <span className="text-[var(--text-muted)]">
+                            {m.readOnly ? 'Read-only' : 'Read & Write'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Copy Linux mount path"
+                          onClick={() => handleCopyGuestPath(m.id, m.guestPath)}
+                        >
+                          {copiedMountId === m.id ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Reveal host folder"
+                          onClick={() => void window.vmstack.revealPath(m.hostPath)}
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Unmount & remove"
+                          className="text-red-400/80 hover:text-red-400"
+                          onClick={() =>
+                            void onUpdate(vm.id, {
+                              mounts: vm.mounts.filter((item) => item.id !== m.id)
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

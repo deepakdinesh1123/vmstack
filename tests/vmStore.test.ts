@@ -42,6 +42,11 @@ describe('VmStore', () => {
     expect(created.mounts[0].id).toBeTruthy()
     expect(created.portForwards).toHaveLength(1)
     expect(created.networkEnabled).toBe(true)
+    expect(created.guiEnabled).toBe(true)
+
+    const cliOnly = store.createVm({ name: 'alpine-cli', distro: 'alpine', guiEnabled: false })
+    expect(cliOnly.guiEnabled).toBe(false)
+    store.deleteVm(cliOnly.id)
 
     // Reload from disk in a fresh VmStore instance
     const reloaded = new VmStore(tempDir)

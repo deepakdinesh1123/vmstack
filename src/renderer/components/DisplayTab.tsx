@@ -171,7 +171,7 @@ export function DisplayTab({ vm, onStart }: DisplayTabProps) {
             compositor or framebuffer app from the Terminal tab to see it here.
           </p>
           <code className="font-mono-nums mt-3 rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-zinc-300 select-text">
-            apk update &amp;&amp; apk add xorg-server xf86-video-fbdev xf86-input-libinput fluxbox xterm
+            echo https://dl-cdn.alpinelinux.org/alpine/v3.24/community &gt;&gt; /etc/apk/repositories &amp;&amp; apk update &amp;&amp; apk add xorg-server xf86-video-fbdev xf86-input-libinput xinit fluxbox xterm
           </code>
         </div>
       )}

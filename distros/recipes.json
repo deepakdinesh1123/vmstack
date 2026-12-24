@@ -2,6 +2,40 @@
   "version": 1,
   "distros": [
     {
+      "id": "alpine",
+      "name": "Alpine Linux",
+      "description": "Lightweight musl + BusyBox distribution with apk",
+      "badge": "A",
+      "shell": "/bin/sh",
+      "source": {
+        "kind": "lxc",
+        "distro": "alpine",
+        "release": "edge",
+        "arch": "arm64"
+      },
+      "desktopSetup": [
+        "echo https://dl-cdn.alpinelinux.org/alpine/edge/community >> /etc/apk/repositories",
+        "apk update && apk add --no-cache xorg-server xf86-video-fbdev xf86-input-libinput fluxbox xterm font-dejavu dbus"
+      ]
+    },
+    {
+      "id": "debian",
+      "name": "Debian",
+      "description": "Debian Linux (aarch64) with apt package manager",
+      "badge": "D",
+      "shell": "/bin/bash",
+      "source": {
+        "kind": "lxc",
+        "distro": "debian",
+        "release": "bookworm",
+        "arch": "arm64"
+      },
+      "desktopSetup": [
+        "export DEBIAN_FRONTEND=noninteractive",
+        "apt-get update && apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-fbdev xserver-xorg-input-libinput fluxbox xterm fonts-dejavu-core && rm -rf /var/lib/apt/lists/*"
+      ]
+    },
+    {
       "id": "ubuntu",
       "name": "Ubuntu 24.04 LTS",
       "description": "Ubuntu Noble Numbat (aarch64) with apt package manager",
@@ -16,6 +50,10 @@
       "postExtract": [
         "rm -f \"$ROOTFS/etc/resolv.conf\"",
         "printf 'nameserver 1.1.1.1\\nnameserver 8.8.8.8\\n' > \"$ROOTFS/etc/resolv.conf\""
+      ],
+      "desktopSetup": [
+        "export DEBIAN_FRONTEND=noninteractive",
+        "apt-get update && apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-fbdev xserver-xorg-input-libinput fluxbox xterm fonts-dejavu-core && rm -rf /var/lib/apt/lists/*"
       ]
     },
     {
@@ -37,6 +75,11 @@
       "postExtract": [
         "mkdir -p \"$ROOTFS/etc/pacman.d\"",
         "printf 'Server = http://mirror.archlinuxarm.org/$arch/$repo\\n' > \"$ROOTFS/etc/pacman.d/mirrorlist\""
+      ],
+      "desktopSetup": [
+        "pacman-key --init || true",
+        "pacman-key --populate archlinuxarm || true",
+        "pacman -Sy --noconfirm --needed xorg-server xf86-video-fbdev xf86-input-libinput fluxbox xterm ttf-dejavu && pacman -Scc --noconfirm || true"
       ]
     },
     {
@@ -50,7 +93,10 @@
         "distro": "fedora",
         "release": "latest",
         "arch": "arm64"
-      }
+      },
+      "desktopSetup": [
+        "dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xorg xorg-x11-drv-fbdev xorg-x11-drv-libinput fluxbox xterm dejavu-sans-fonts && dnf clean all"
+      ]
     },
     {
       "id": "opensuse",
@@ -63,7 +109,10 @@
         "distro": "opensuse",
         "release": "tumbleweed",
         "arch": "arm64"
-      }
+      },
+      "desktopSetup": [
+        "zypper --non-interactive install --no-recommends xorg-x11-server xf86-video-fbdev xf86-input-libinput fluxbox xterm dejavu-fonts && zypper clean --all"
+      ]
     },
     {
       "id": "void",
@@ -76,7 +125,10 @@
         "distro": "voidlinux",
         "release": "current",
         "arch": "arm64"
-      }
+      },
+      "desktopSetup": [
+        "xbps-install -Suy xorg-minimal xf86-video-fbdev xf86-input-libinput fluxbox xterm dejavu-fonts-ttf && xbps-remove -Oo"
+      ]
     }
   ]
 }

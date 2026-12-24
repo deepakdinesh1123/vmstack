@@ -37,6 +37,7 @@ export interface VmConfig {
   mounts: VmMount[]
   portForwards: VmPortForward[]
   networkEnabled: boolean
+  guiEnabled: boolean
   autoStart: boolean
   createdAt: string
 }
@@ -63,6 +64,7 @@ export interface CreateVmInput {
   mounts?: Omit<VmMount, 'id'>[]
   portForwards?: Omit<VmPortForward, 'id'>[]
   networkEnabled?: boolean
+  guiEnabled?: boolean
   autoStart?: boolean
 }
 
@@ -73,6 +75,7 @@ export interface UpdateVmInput {
   mounts?: VmMount[]
   portForwards?: VmPortForward[]
   networkEnabled?: boolean
+  guiEnabled?: boolean
   autoStart?: boolean
 }
 
@@ -108,6 +111,8 @@ export interface WispTelemetrySnapshot {
 
 export interface DistroInfo {
   id: string
+  baseDistro?: string
+  variant?: 'terminal' | 'desktop'
   name: string
   description: string
   badge?: string
@@ -123,6 +128,8 @@ export interface DistroInfo {
 
 export interface RemoteDistroEntry {
   id: string
+  baseDistro?: string
+  variant?: 'terminal' | 'desktop'
   name: string
   description: string
   badge?: string
@@ -204,4 +211,5 @@ export type MainToWorkerMessage =
   | { type: 'display-subscribe'; active: boolean }
   | { type: 'display-resize'; width: number; height: number }
   | { type: 'display-input'; event: DisplayInputEvent }
+  | { type: 'mount-sync'; mounts: VmMount[] }
   | { type: 'stop' }

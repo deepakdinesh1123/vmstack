@@ -6,12 +6,14 @@ import {
   domCodeToLinux,
   nodeFs,
   wispBackend,
-  type KernelInstance
+  type KernelInstance,
+  type MountsOption
 } from 'unkernel/node'
 import type {
   DisplayInputEvent,
   MainToWorkerMessage,
   VmConfig,
+  VmMount,
   WorkerToMainMessage
 } from '../../shared/types'
 import { resolveDistroImage } from './distroRegistry'
@@ -111,17 +113,54 @@ async function startVm(
     throw new Error('WebAssembly JSPI (WebAssembly.Suspending) is not available in this runtime')
   }
 
-  send({ type: 'log', line: `Booting "${config.name}" (${config.distro}, ${config.memoryMiB} MiB, ${config.cpus} vCPU)...` })
-
-  const distroPath = await resolveDistroImage({
-    distroId: config.distro,
-    customDistroPath: config.customDistroPath,
-    cacheDir: distroCacheDir,
-    registryUrl: distroRegistryUrl,
-    onProgress: (p) => {
-      send({ type: 'log', line: `[${p.distro}] ${p.stage}: ${p.percent}%` })
-    }
+  send({
+    type: 'log',
+    line: `Booting "${config.name}" (${config.distro}, ${config.guiEnabled ? 'Desktop + Terminal' : 'Terminal Only'}, ${config.memoryMiB} MiB, ${config.cpus} vCPU)...`
   })
+
+  let distroPath: string | undefined
+  if (
+    config.guiEnabled &&
+    config.distro !== 'base' &&
+    config.distro !== 'custom' &&
+    !config.distro.endsWith('-desktop')
+  ) {
+    const desktopId = `${config.distro}-desktop`
+    try {
+      distroPath = await resolveDistroImage({
+        distroId: desktopId,
+        cacheDir: distroCacheDir,
+        registryUrl: distroRegistryUrl,
+        onProgress: (p) => {
+          send({ type: 'log', line: `[${p.distro}] ${p.stage}: ${p.percent}%` })
+        }
+      })
+    } catch {
+      send({
+        type: 'log',
+        line: `[display] Pre-built "${desktopId}" image not available yet; falling back to "${config.distro}" with /dev/fb0 enabled.`
+      })
+      distroPath = await resolveDistroImage({
+        distroId: config.distro,
+        customDistroPath: config.customDistroPath,
+        cacheDir: distroCacheDir,
+        registryUrl: distroRegistryUrl,
+        onProgress: (p) => {
+          send({ type: 'log', line: `[${p.distro}] ${p.stage}: ${p.percent}%` })
+        }
+      })
+    }
+  } else {
+    distroPath = await resolveDistroImage({
+      distroId: config.distro,
+      customDistroPath: config.customDistroPath,
+      cacheDir: distroCacheDir,
+      registryUrl: distroRegistryUrl,
+      onProgress: (p) => {
+        send({ type: 'log', line: `[${p.distro}] ${p.stage}: ${p.percent}%` })
+      }
+    })
+  }
 
   mkdirSync(dirname(diskPath), { recursive: true })
   const disks = existsSync(diskPath) ? [{ kind: 'file' as const, path: diskPath }] : undefined
@@ -132,6 +171,20 @@ async function startVm(
       })
     : undefined
 
+  // Build MountsOption so unkernel serves 9p over vsock and mounts automatically once kwtty answers
+  const mounts: MountsOption = {}
+  for (const mount of config.mounts) {
+    if (!existsSync(mount.hostPath)) {
+      send({ type: 'log', line: `[mount] Skipping missing host path: ${mount.hostPath}` })
+      continue
+    }
+    mounts[mount.guestPath] = { fs: nodeFs(mount.hostPath), readOnly: mount.readOnly }
+    send({
+      type: 'log',
+      line: `[mount] Configured ${mount.hostPath} -> ${mount.guestPath}${mount.readOnly ? ' (ro)' : ''}`
+    })
+  }
+
   kernel = await createKernel({
     distro: distroPath,
     memoryMiB: config.memoryMiB,
@@ -139,7 +192,8 @@ async function startVm(
     disks,
     net,
     vsock: true,
-    display: { width: 1024, height: 640, dpi: 96 }
+    mounts: Object.keys(mounts).length > 0 ? mounts : undefined,
+    display: config.guiEnabled ? { width: 1024, height: 640, dpi: 96 } : false
   })
 
   kernel.onOutput((bytes) => {
@@ -148,24 +202,6 @@ async function startVm(
       send({ type: 'output', data: text })
     }
   })
-
-  // Mount configured host folders
-  for (const mount of config.mounts) {
-    if (!existsSync(mount.hostPath)) {
-      send({ type: 'log', line: `[mount] Skipping missing host path: ${mount.hostPath}` })
-      continue
-    }
-    try {
-      await kernel.mount(mount.guestPath, nodeFs(mount.hostPath), { readOnly: mount.readOnly })
-      send({
-        type: 'log',
-        line: `[mount] Mounted ${mount.hostPath} -> ${mount.guestPath}${mount.readOnly ? ' (ro)' : ''}`
-      })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      send({ type: 'log', line: `[mount] Failed ${mount.hostPath} -> ${mount.guestPath}: ${message}` })
-    }
-  }
 
   const activePorts = await portForwarder.start(kernel, config.portForwards, (line) =>
     send({ type: 'log', line })
@@ -179,6 +215,46 @@ async function startVm(
     send({ type: 'exited', code: res.code, kind: res.kind })
     process.exit(0)
   })
+}
+
+async function syncMounts(mounts: VmMount[]): Promise<void> {
+  if (!kernel) return
+  const desiredByPath = new Map(mounts.map((m) => [m.guestPath, m]))
+
+  // Unmount any removed mounts
+  for (const [guestPath, activeMount] of kernel.mounts.entries()) {
+    if (!desiredByPath.has(guestPath)) {
+      try {
+        await activeMount.unmount({ timeout: 3000 })
+        send({ type: 'log', line: `[mount] Unmounted ${guestPath}` })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        send({ type: 'log', line: `[mount] Failed to unmount ${guestPath}: ${message}` })
+      }
+    }
+  }
+
+  // Live-mount any newly added mounts
+  for (const mount of mounts) {
+    if (kernel.mounts.has(mount.guestPath)) continue
+    if (!existsSync(mount.hostPath)) {
+      send({ type: 'log', line: `[mount] Skipping missing host path: ${mount.hostPath}` })
+      continue
+    }
+    try {
+      await kernel.mount(mount.guestPath, nodeFs(mount.hostPath), { readOnly: mount.readOnly })
+      send({
+        type: 'log',
+        line: `[mount] Live-mounted ${mount.hostPath} -> ${mount.guestPath}${mount.readOnly ? ' (ro)' : ''}`
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      send({
+        type: 'log',
+        line: `[mount] Failed to live-mount ${mount.hostPath} -> ${mount.guestPath}: ${message}`
+      })
+    }
+  }
 }
 
 async function stopVm(): Promise<void> {
@@ -223,6 +299,8 @@ if (parentPort) {
       kernel?.updateDisplaySize({ width: msg.width, height: msg.height, dpi: 96 })
     } else if (msg.type === 'display-input') {
       handleDisplayInput(msg.event)
+    } else if (msg.type === 'mount-sync') {
+      void syncMounts(msg.mounts)
     } else if (msg.type === 'stop') {
       void stopVm()
     }

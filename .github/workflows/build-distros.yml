@@ -8,6 +8,15 @@ on:
         required: true
         default: 'all'
         type: string
+      variant:
+        description: 'Variant to build: both, terminal, or desktop'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - terminal
+          - desktop
       release_tag:
         description: 'GitHub Release tag to publish .erofs images & distros.json to'
         required: true
@@ -24,16 +33,24 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compute distro build matrix
+      - name: Compute distro + variant build matrix
         id: set-matrix
         run: |
           if [ "${{ inputs.distro }}" = "all" ]; then
-            MATRIX=$(jq -c '[.distros[].id]' distros/recipes.json)
+            DISTROS=$(jq -c '[.distros[].id]' distros/recipes.json)
           else
-            # Validate requested distro exists in distros/recipes.json
             jq -e --arg id "${{ inputs.distro }}" '.distros[] | select(.id == $id)' distros/recipes.json >/dev/null
-            MATRIX=$(jq -cn --arg id "${{ inputs.distro }}" '[$id]')
+            DISTROS=$(jq -cn --arg id "${{ inputs.distro }}" '[$id]')
           fi
+
+          if [ "${{ inputs.variant }}" = "both" ]; then
+            VARIANTS='["terminal","desktop"]'
+          else
+            VARIANTS=$(jq -cn --arg v "${{ inputs.variant }}" '[$v]')
+          fi
+
+          MATRIX=$(jq -cn --argjson d "$DISTROS" --argjson v "$VARIANTS" \
+            '[ $d[] as $distro | $v[] as $variant | { distro: $distro, variant: $variant } ]')
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
   build:
@@ -42,24 +59,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distro: ${{ fromJson(needs.plan.outputs.matrix) }}
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install EROFS & archive tools
+      - name: Install EROFS, archive, and aarch64 binfmt tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y erofs-utils jq curl xz-utils
+          sudo apt-get install -y erofs-utils jq curl xz-utils qemu-user-static
 
-      - name: Build ${{ matrix.distro }}.erofs
+      - name: Build ${{ matrix.distro }} (${{ matrix.variant }})
         run: |
           chmod +x scripts/build-distro-image.sh
-          ./scripts/build-distro-image.sh "${{ matrix.distro }}" dist-out
+          ./scripts/build-distro-image.sh "${{ matrix.distro }}" dist-out "${{ matrix.variant }}"
 
       - name: Upload built image artifact
         uses: actions/upload-artifact@v4
         with:
-          name: distro-${{ matrix.distro }}
+          name: distro-${{ matrix.distro }}-${{ matrix.variant }}
           path: dist-out/*
 
   publish:
@@ -75,7 +92,7 @@ jobs:
           pattern: distro-*
           merge-multiple: true
 
-      - name: Fetch existing distros.json (to preserve previously published distros on single-distro builds)
+      - name: Fetch existing distros.json (to preserve previously published distros on partial builds)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -103,6 +120,6 @@ jobs:
           if ! gh release view "${{ inputs.release_tag }}" >/dev/null 2>&1; then
             gh release create "${{ inputs.release_tag }}" \
               --title "VMStack Distro Images (${{ inputs.release_tag }})" \
-              --notes "Pre-built aarch64 EROFS (kwroot) Linux images for VMStack."
+              --notes "Pre-built aarch64 EROFS (kwroot) Linux images (Terminal & Desktop variants) for VMStack."
           fi
           gh release upload "${{ inputs.release_tag }}" release-assets/*.erofs release-assets/distros.json --clobber

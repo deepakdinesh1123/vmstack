@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a single Unkernel-compatible kwroot EROFS image from distros/recipes.json.
-# Usage: ./scripts/build-distro-image.sh <distro-id> <output-dir>
+# Builds an Unkernel-compatible kwroot EROFS image from distros/recipes.json.
+# Usage: ./scripts/build-distro-image.sh <distro-id> <output-dir> [terminal|desktop]
 # Requires: jq, curl, tar, xz-utils, erofs-utils (mkfs.erofs), sha256sum
+# For desktop variant on x86_64 hosts: qemu-user-static
 
-DISTRO_ID="${1:?Usage: $0 <distro-id> <output-dir>}"
-OUT_DIR="${2:?Usage: $0 <distro-id> <output-dir>}"
+DISTRO_ID="${1:?Usage: $0 <distro-id> <output-dir> [terminal|desktop]}"
+OUT_DIR="${2:?Usage: $0 <distro-id> <output-dir> [terminal|desktop]}"
+VARIANT="${3:-terminal}"
 RECIPES_FILE="${RECIPES_FILE:-distros/recipes.json}"
+
+if [[ "$VARIANT" != "terminal" && "$VARIANT" != "desktop" ]]; then
+  echo "Invalid variant: $VARIANT (must be 'terminal' or 'desktop')" >&2
+  exit 1
+fi
 
 mkdir -p "$OUT_DIR"
 
@@ -18,12 +25,19 @@ BADGE="$(echo "$RECIPE" | jq -r '.badge // ""')"
 SHELL_BIN="$(echo "$RECIPE" | jq -r '.shell // "/bin/bash"')"
 SOURCE_KIND="$(echo "$RECIPE" | jq -r '.source.kind')"
 
+IMAGE_ID="$DISTRO_ID"
+DISPLAY_NAME="$NAME"
+if [[ "$VARIANT" == "desktop" ]]; then
+  IMAGE_ID="${DISTRO_ID}-desktop"
+  DISPLAY_NAME="${NAME} (Desktop)"
+fi
+
 WORK_DIR="$(mktemp -d)"
 trap 'sudo rm -rf "$WORK_DIR"' EXIT
 ROOTFS="$WORK_DIR/rootfs"
 mkdir -p "$ROOTFS"
 
-echo "==> Building distro: $NAME ($DISTRO_ID)"
+echo "==> Building distro: $DISPLAY_NAME ($IMAGE_ID, variant=$VARIANT)"
 
 DOWNLOAD_URL=""
 if [[ "$SOURCE_KIND" == "lxc" ]]; then
@@ -47,7 +61,6 @@ if [[ "$SOURCE_KIND" == "lxc" ]]; then
   if [[ -n "$LXC_PATH" ]]; then
     DOWNLOAD_URL="https://images.linuxcontainers.org${LXC_PATH%/}/rootfs.tar.xz"
   else
-    # Try fallback URLs if LXC index did not return a match
     FALLBACKS="$(echo "$RECIPE" | jq -r '.source.fallbackUrls[]?')"
     for url in $FALLBACKS; do
       if curl -fsIL "$url" >/dev/null 2>&1; then
@@ -85,9 +98,66 @@ else
   sudo tar -xzf "$TARBALL" -C "$ROOTFS"
 fi
 
+# Run any distro-specific postExtract commands
+mapfile -t POST_CMDS < <(echo "$RECIPE" | jq -r '.postExtract[]?')
+for cmd in "${POST_CMDS[@]}"; do
+  if [[ -n "$cmd" ]]; then
+    echo "Running postExtract: $cmd"
+    sudo ROOTFS="$ROOTFS" bash -c "$cmd"
+  fi
+done
+
+# For desktop variant: install Xorg fbdev + libinput + fluxbox + xterm inside aarch64 chroot
+if [[ "$VARIANT" == "desktop" ]]; then
+  echo "Installing pre-configured Desktop (Xorg fbdev + Fluxbox + xterm) inside rootfs..."
+  sudo rm -f "$ROOTFS/etc/resolv.conf"
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee "$ROOTFS/etc/resolv.conf" >/dev/null
+
+  DESKTOP_SCRIPT="$(echo "$RECIPE" | jq -r '.desktopSetup // [] | join("\n")')"
+  if [[ -n "$DESKTOP_SCRIPT" ]]; then
+    sudo chroot "$ROOTFS" /bin/sh -euxc "$DESKTOP_SCRIPT"
+  fi
+
+  sudo mkdir -p "$ROOTFS/etc/X11/xorg.conf.d"
+  sudo tee "$ROOTFS/etc/X11/xorg.conf.d/10-vmstack-fbdev.conf" >/dev/null <<'EOF_XORG'
+Section "Device"
+    Identifier "VMStack Framebuffer"
+    Driver "fbdev"
+    Option "fbdev" "/dev/fb0"
+EndSection
+
+Section "InputClass"
+    Identifier "VMStack Keyboard"
+    MatchIsKeyboard "on"
+    Driver "libinput"
+EndSection
+
+Section "InputClass"
+    Identifier "VMStack Pointer"
+    MatchIsPointer "on"
+    Driver "libinput"
+EndSection
+EOF_XORG
+fi
+
 echo "Injecting Unkernel kw-distro and kw-init..."
 sudo mkdir -p "$ROOTFS/usr/lib" "$ROOTFS/usr/local/sbin"
-printf '%s\n' "$DISTRO_ID" | sudo tee "$ROOTFS/usr/lib/kw-distro" >/dev/null
+printf '%s\n' "$IMAGE_ID" | sudo tee "$ROOTFS/usr/lib/kw-distro" >/dev/null
+
+DESKTOP_AUTOSTART=""
+if [[ "$VARIANT" == "desktop" ]]; then
+  DESKTOP_AUTOSTART='
+if [ -c /dev/fb0 ] && command -v Xorg >/dev/null 2>&1; then
+  (
+    export DISPLAY=:0
+    Xorg :0 -nolisten tcp -noreset >/var/log/xorg.log 2>&1 &
+    sleep 1
+    if command -v fluxbox >/dev/null 2>&1; then
+      fluxbox >/var/log/fluxbox.log 2>&1 &
+    fi
+  ) &
+fi'
+fi
 
 sudo tee "$ROOTFS/usr/local/sbin/kw-init" >/dev/null <<EOF
 #!/bin/sh
@@ -98,6 +168,7 @@ export HOME=/root
 if [ -x /usr/bin/kwbox ]; then
   /usr/bin/kwbox tty serve &
 fi
+${DESKTOP_AUTOSTART}
 TARGET_SHELL="/bin/sh"
 if [ -x "$SHELL_BIN" ]; then
   TARGET_SHELL="$SHELL_BIN"
@@ -111,16 +182,7 @@ exec "\$TARGET_SHELL" -l
 EOF
 sudo chmod 0755 "$ROOTFS/usr/local/sbin/kw-init"
 
-# Run any distro-specific postExtract commands
-mapfile -t POST_CMDS < <(echo "$RECIPE" | jq -r '.postExtract[]?')
-for cmd in "${POST_CMDS[@]}"; do
-  if [[ -n "$cmd" ]]; then
-    echo "Running postExtract: $cmd"
-    sudo ROOTFS="$ROOTFS" bash -c "$cmd"
-  fi
-done
-
-OUT_FILE="$OUT_DIR/${DISTRO_ID}.erofs"
+OUT_FILE="$OUT_DIR/${IMAGE_ID}.erofs"
 echo "Packing EROFS image (label: kwroot) -> $OUT_FILE"
 sudo mkfs.erofs -L kwroot -z lz4hc "$OUT_FILE" "$ROOTFS" || sudo mkfs.erofs -L kwroot "$OUT_FILE"
 sudo chown "$(id -u):$(id -g)" "$OUT_FILE"
@@ -128,17 +190,18 @@ sudo chown "$(id -u):$(id -g)" "$OUT_FILE"
 SHA256="$(sha256sum "$OUT_FILE" | awk '{print $1}')"
 SIZE="$(stat -c%s "$OUT_FILE")"
 
-# Write per-distro metadata JSON for manifest aggregation
 jq -n \
-  --arg id "$DISTRO_ID" \
-  --arg name "$NAME" \
+  --arg id "$IMAGE_ID" \
+  --arg baseDistro "$DISTRO_ID" \
+  --arg variant "$VARIANT" \
+  --arg name "$DISPLAY_NAME" \
   --arg description "$DESCRIPTION" \
   --arg badge "$BADGE" \
-  --arg file "${DISTRO_ID}.erofs" \
+  --arg file "${IMAGE_ID}.erofs" \
   --arg sha256 "$SHA256" \
   --argjson size "$SIZE" \
   --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  '{ id: $id, name: $name, description: $description, badge: $badge, file: $file, sha256: $sha256, size: $size, builtAt: $builtAt }' \
-  > "$OUT_DIR/${DISTRO_ID}.meta.json"
+  '{ id: $id, baseDistro: $baseDistro, variant: $variant, name: $name, description: $description, badge: $badge, file: $file, sha256: $sha256, size: $size, builtAt: $builtAt }' \
+  > "$OUT_DIR/${IMAGE_ID}.meta.json"
 
 echo "==> Built $OUT_FILE ($SIZE bytes, sha256=$SHA256)"

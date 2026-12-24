@@ -157,6 +157,9 @@ export class VmManager {
     if (patch.networkEnabled !== undefined) {
       this.wispProxy.setVmNetworkEnabled(id, patch.networkEnabled)
     }
+    if (patch.mounts !== undefined) {
+      this.workers.get(id)?.postMessage({ type: 'mount-sync', mounts: cfg.mounts })
+    }
     this.emitState()
     return { ...cfg, runtime: this.getRuntime(id) }
   }

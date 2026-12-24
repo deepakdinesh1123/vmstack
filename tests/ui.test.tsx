@@ -38,6 +38,7 @@ const mockVms: VmView[] = [
     mounts: [],
     portForwards: [],
     networkEnabled: true,
+    guiEnabled: true,
     autoStart: false,
     createdAt: '2026-12-23T00:00:00.000Z',
     runtime: { id: 'vm-1', status: 'running', activePorts: [] }
@@ -51,6 +52,7 @@ const mockVms: VmView[] = [
     mounts: [],
     portForwards: [],
     networkEnabled: true,
+    guiEnabled: false,
     autoStart: false,
     createdAt: '2026-12-23T00:00:00.000Z',
     runtime: { id: 'vm-2', status: 'stopped', activePorts: [] }
@@ -180,5 +182,37 @@ describe('VMStack OrbStack-style UI', () => {
     fireEvent.click(screen.getByText('Display'))
     expect(window.vmstack.subscribeDisplay).toHaveBeenCalledWith('vm-1', true)
     expect(screen.getByLabelText('alpine-dev graphical display')).toBeInTheDocument()
+  })
+
+  it('auto-fills Linux mount path from selected host folder in Mounts tab', async () => {
+    vi.mocked(window.vmstack.selectFolder).mockResolvedValue('/Users/deepak/Projects/MyApp')
+    render(<App />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Mounts')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByText('Mounts'))
+    fireEvent.click(screen.getByText('Browse'))
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('/mnt/myapp')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByText('Mount Folder'))
+    await waitFor(() => {
+      expect(window.vmstack.updateVm).toHaveBeenCalledWith(
+        'vm-1',
+        expect.objectContaining({
+          mounts: expect.arrayContaining([
+            expect.objectContaining({
+              hostPath: '/Users/deepak/Projects/MyApp',
+              guestPath: '/mnt/myapp',
+              readOnly: false
+            })
+          ])
+        })
+      )
+    })
   })
 })

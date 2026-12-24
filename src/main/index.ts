@@ -15,6 +15,7 @@ const currentDir = dirname(fileURLToPath(import.meta.url))
 // Enforce single-instance lock to protect store.json, VM disks, and Wisp port
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
+  console.log('[vmstack] Another instance is already running (check your system tray / menu bar); focusing it and exiting.')
   app.quit()
 }
 
@@ -61,7 +62,10 @@ function createWindow(): BrowserWindow {
   })
 
   win.on('close', (event) => {
-    if (!isQuitting && store.getSettings().keepRunningInTray) {
+    // In dev mode (ELECTRON_RENDERER_URL set), closing the window quits cleanly so `pnpm dev`
+    // doesn't leave a hidden tray instance blocking the next `pnpm dev` run.
+    const isDev = Boolean(process.env.ELECTRON_RENDERER_URL)
+    if (!isQuitting && !isDev && store.getSettings().keepRunningInTray) {
       event.preventDefault()
       win.hide()
     }
@@ -182,10 +186,18 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
-  if (!store?.getSettings().keepRunningInTray && process.platform !== 'darwin') {
+  const isDev = Boolean(process.env.ELECTRON_RENDERER_URL)
+  if (isDev || (!store?.getSettings().keepRunningInTray && process.platform !== 'darwin')) {
     app.quit()
   }
 })
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    isQuitting = true
+    app.quit()
+  })
+}
 
 app.on('before-quit', async (event) => {
   if (isQuitting) return
