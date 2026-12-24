@@ -33,8 +33,15 @@ if [[ "$VARIANT" == "desktop" ]]; then
 fi
 
 WORK_DIR="$(mktemp -d)"
-trap 'sudo rm -rf "$WORK_DIR"' EXIT
 ROOTFS="$WORK_DIR/rootfs"
+cleanup() {
+  sudo umount -lf "$ROOTFS/dev/pts" 2>/dev/null || true
+  sudo umount -lf "$ROOTFS/dev" 2>/dev/null || true
+  sudo umount -lf "$ROOTFS/proc" 2>/dev/null || true
+  sudo umount -lf "$ROOTFS/sys" 2>/dev/null || true
+  sudo rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
 mkdir -p "$ROOTFS"
 
 echo "==> Building distro: $DISPLAY_NAME ($IMAGE_ID, variant=$VARIANT)"
@@ -115,7 +122,16 @@ if [[ "$VARIANT" == "desktop" ]]; then
 
   DESKTOP_SCRIPT="$(echo "$RECIPE" | jq -r '.desktopSetup // [] | join("\n")')"
   if [[ -n "$DESKTOP_SCRIPT" ]]; then
+    sudo mkdir -p "$ROOTFS/dev" "$ROOTFS/dev/pts" "$ROOTFS/proc" "$ROOTFS/sys"
+    sudo mount --bind /dev "$ROOTFS/dev"
+    sudo mount --bind /dev/pts "$ROOTFS/dev/pts"
+    sudo mount -t proc proc "$ROOTFS/proc"
+    sudo mount -t sysfs sysfs "$ROOTFS/sys"
     sudo chroot "$ROOTFS" /bin/sh -euxc "$DESKTOP_SCRIPT"
+    sudo umount -lf "$ROOTFS/dev/pts" 2>/dev/null || true
+    sudo umount -lf "$ROOTFS/dev" 2>/dev/null || true
+    sudo umount -lf "$ROOTFS/proc" 2>/dev/null || true
+    sudo umount -lf "$ROOTFS/sys" 2>/dev/null || true
   fi
 
   sudo mkdir -p "$ROOTFS/etc/X11/xorg.conf.d"
