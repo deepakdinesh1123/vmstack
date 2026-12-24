@@ -19,7 +19,7 @@ SHELL_BIN="$(echo "$RECIPE" | jq -r '.shell // "/bin/bash"')"
 SOURCE_KIND="$(echo "$RECIPE" | jq -r '.source.kind')"
 
 WORK_DIR="$(mktemp -d)"
-trap 'rm -rf "$WORK_DIR"' EXIT
+trap 'sudo rm -rf "$WORK_DIR"' EXIT
 ROOTFS="$WORK_DIR/rootfs"
 mkdir -p "$ROOTFS"
 
@@ -32,10 +32,17 @@ if [[ "$SOURCE_KIND" == "lxc" ]]; then
   LXC_ARCH="$(echo "$RECIPE" | jq -r '.source.arch // "arm64"')"
 
   echo "Resolving LXC image for ${LXC_DISTRO}/${LXC_RELEASE}/${LXC_ARCH}..."
-  LXC_PATH="$(curl -fsSL https://images.linuxcontainers.org/meta/1.0/index-system \
-    | awk -F';' -v d="$LXC_DISTRO" -v r="$LXC_RELEASE" -v a="$LXC_ARCH" \
-      'tolower($1)==tolower(d) && tolower($2)==tolower(r) && tolower($3)==tolower(a) && tolower($4)=="default" { print $5 ";" $6 }' \
-    | sort -r | head -n 1 | cut -d';' -f2 || true)"
+  if [[ "$LXC_RELEASE" == "latest" ]]; then
+    LXC_PATH="$(curl -fsSL https://images.linuxcontainers.org/meta/1.0/index-system \
+      | awk -F';' -v d="$LXC_DISTRO" -v a="$LXC_ARCH" \
+        'tolower($1)==tolower(d) && tolower($3)==tolower(a) && tolower($4)=="default" { print $2 ";" $5 ";" $6 }' \
+      | sort -t';' -k1,1Vr -k2,2r | head -n 1 | cut -d';' -f3 || true)"
+  else
+    LXC_PATH="$(curl -fsSL https://images.linuxcontainers.org/meta/1.0/index-system \
+      | awk -F';' -v d="$LXC_DISTRO" -v r="$LXC_RELEASE" -v a="$LXC_ARCH" \
+        'tolower($1)==tolower(d) && tolower($2)==tolower(r) && tolower($3)==tolower(a) && tolower($4)=="default" { print $5 ";" $6 }' \
+      | sort -r | head -n 1 | cut -d';' -f2 || true)"
+  fi
 
   if [[ -n "$LXC_PATH" ]]; then
     DOWNLOAD_URL="https://images.linuxcontainers.org${LXC_PATH%/}/rootfs.tar.xz"

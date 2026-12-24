@@ -48,7 +48,7 @@
       "source": {
         "kind": "lxc",
         "distro": "fedora",
-        "release": "41",
+        "release": "latest",
         "arch": "arm64"
       }
     },
