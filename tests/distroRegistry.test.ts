@@ -23,6 +23,7 @@ describe('Pre-built Distro Registry & DistroManager', () => {
   const nixBytes = Buffer.from('FAKE_EROFS_NIXOS_IMAGE_BYTES_ABCDEF')
   const archSha = sha256Hex(archBytes)
   const nixSha = sha256Hex(nixBytes)
+  let flakyAttempt = 0
 
   beforeEach(async () => {
     tempDir = mkdtempSync(join(tmpdir(), 'vmstack-registry-test-'))
@@ -76,6 +77,31 @@ describe('Pre-built Distro Registry & DistroManager', () => {
         res.end(bad)
         return
       }
+      if (req.url === '/flaky.erofs') {
+        flakyAttempt += 1
+        const range = req.headers.range
+        if (flakyAttempt === 1 && !range) {
+          // Send first half then abruptly destroy socket to simulate CDN termination
+          const half = Math.floor(archBytes.length / 2)
+          res.writeHead(200, { 'Content-Length': String(archBytes.length) })
+          res.write(archBytes.subarray(0, half))
+          setTimeout(() => res.socket?.destroy(), 10)
+          return
+        }
+        if (range && range.startsWith('bytes=')) {
+          const start = Number(range.replace('bytes=', '').split('-')[0])
+          const rest = archBytes.subarray(start)
+          res.writeHead(206, {
+            'Content-Length': String(rest.length),
+            'Content-Range': `bytes ${start}-${archBytes.length - 1}/${archBytes.length}`
+          })
+          res.end(rest)
+          return
+        }
+        res.writeHead(200, { 'Content-Length': String(archBytes.length) })
+        res.end(archBytes)
+        return
+      }
       res.writeHead(404)
       res.end('Not Found')
     })
@@ -120,6 +146,23 @@ describe('Pre-built Distro Registry & DistroManager', () => {
       downloadVerifiedErofs(`${baseUrl}/corrupt.erofs`, dest, archSha)
     ).rejects.toThrow(/checksum|sha256/i)
     expect(existsSync(dest)).toBe(false)
+  })
+
+  it('automatically resumes via HTTP Range when a download stream terminates mid-transfer', async () => {
+    flakyAttempt = 0
+    const dest = join(tempDir, 'flaky.erofs')
+    const progress: number[] = []
+
+    await downloadVerifiedErofs(`${baseUrl}/flaky.erofs`, dest, archSha, (pct) => progress.push(pct))
+
+    expect(flakyAttempt).toBe(2)
+    expect(existsSync(dest)).toBe(true)
+    expect(readFileSync(dest).equals(archBytes)).toBe(true)
+    // Progress should be deduplicated (no consecutive duplicate percentages)
+    for (let i = 1; i < progress.length; i++) {
+      expect(progress[i]).not.toBe(progress[i - 1])
+    }
+    expect(progress[progress.length - 1]).toBe(100)
   })
 
   it('dynamically discovers newly published distros (like nixos) from distros.json and downloads them cleanly', async () => {

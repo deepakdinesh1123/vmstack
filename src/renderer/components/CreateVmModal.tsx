@@ -1,4 +1,4 @@
-import { FolderOpen, Monitor, Plus, TerminalSquare } from 'lucide-react'
+import { FolderOpen, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { CreateVmInput, DistroInfo, VmDistro } from '../../shared/types'
 import { cn, formatMemory } from '../lib/utils'
@@ -32,7 +32,6 @@ export function CreateVmModal({
 }: CreateVmModalProps) {
   const [name, setName] = useState('')
   const [distro, setDistro] = useState<VmDistro>('alpine')
-  const [guiEnabled, setGuiEnabled] = useState(true)
   const [availableDistros, setAvailableDistros] = useState(FALLBACK_DISTROS)
   const [memoryMiB, setMemoryMiB] = useState(defaultMemoryMiB)
   const [cpus, setCpus] = useState(defaultCpus)
@@ -74,7 +73,6 @@ export function CreateVmModal({
           memoryMiB,
           cpus,
           networkEnabled: true,
-          guiEnabled: distro === 'base' ? false : guiEnabled,
           mounts: hostMount
             ? [{ hostPath: hostMount, guestPath: '/mnt/host', readOnly: false }]
             : []
@@ -118,15 +116,12 @@ export function CreateVmModal({
             <label className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
               Distribution
             </label>
-            <div className="grid max-h-[160px] grid-cols-2 gap-2 overflow-y-auto pr-0.5">
+            <div className="grid max-h-[180px] grid-cols-2 gap-2 overflow-y-auto pr-0.5">
               {availableDistros.map((d) => (
                 <button
                   key={d.id}
                   type="button"
-                  onClick={() => {
-                    setDistro(d.id)
-                    if (d.id === 'base') setGuiEnabled(false)
-                  }}
+                  onClick={() => setDistro(d.id)}
                   className={cn(
                     'rounded-lg border p-2.5 text-left transition-colors cursor-pointer',
                     distro === d.id
@@ -142,57 +137,6 @@ export function CreateVmModal({
               ))}
             </div>
           </div>
-
-          {/* Environment: Desktop + Terminal vs Terminal Only */}
-          {distro !== 'base' && (
-            <div>
-              <label className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
-                Environment
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGuiEnabled(true)}
-                  className={cn(
-                    'flex items-start gap-2 rounded-lg border p-2.5 text-left transition-colors cursor-pointer',
-                    guiEnabled
-                      ? 'border-[#5E6AD2] bg-[#5E6AD2]/15'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)]'
-                  )}
-                >
-                  <Monitor className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C86E8]" />
-                  <div>
-                    <div className="text-[12px] font-semibold text-[var(--text-primary)]">
-                      Desktop + Terminal
-                    </div>
-                    <div className="text-[10.5px] text-[var(--text-muted)]">
-                      Pre-configured GUI desktop
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGuiEnabled(false)}
-                  className={cn(
-                    'flex items-start gap-2 rounded-lg border p-2.5 text-left transition-colors cursor-pointer',
-                    !guiEnabled
-                      ? 'border-[#5E6AD2] bg-[#5E6AD2]/15'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)]'
-                  )}
-                >
-                  <TerminalSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-                  <div>
-                    <div className="text-[12px] font-semibold text-[var(--text-primary)]">
-                      Terminal Only
-                    </div>
-                    <div className="text-[10.5px] text-[var(--text-muted)]">
-                      Minimal headless Linux
-                    </div>
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* RAM & CPUs */}
           <div className="grid grid-cols-2 gap-3">

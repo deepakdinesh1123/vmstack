@@ -6,7 +6,6 @@ import {
   FolderOpen,
   HardDrive,
   Info,
-  Monitor,
   Network,
   Play,
   Plus,
@@ -20,13 +19,12 @@ import { useEffect, useState } from 'react'
 import type { UpdateVmInput, VmLogEvent, VmView, WispVmStats } from '../../shared/types'
 import { cn, formatBytes, formatMemory } from '../lib/utils'
 import { DistroBadge, StatusDot } from './StatusDot'
-import { DisplayTab } from './DisplayTab'
 import { TerminalTab } from './TerminalTab'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
 
-type DetailTab = 'terminal' | 'display' | 'info' | 'mounts' | 'network' | 'logs'
+type DetailTab = 'terminal' | 'info' | 'mounts' | 'network' | 'logs'
 
 interface MachineDetailProps {
   vm: VmView
@@ -78,18 +76,11 @@ export function MachineDetail({
     }
   }, [vm.id])
 
-  useEffect(() => {
-    if (!vm.guiEnabled && tab === 'display') {
-      setTab('terminal')
-    }
-  }, [vm.guiEnabled, tab])
-
   const isRunning = vm.runtime.status === 'running'
   const isBusy = vm.runtime.status === 'starting' || vm.runtime.status === 'stopping'
 
   const tabs: Array<{ id: DetailTab; label: string; icon: typeof TerminalSquare }> = [
     { id: 'terminal', label: 'Terminal', icon: TerminalSquare },
-    ...(vm.guiEnabled ? [{ id: 'display' as const, label: 'Display', icon: Monitor }] : []),
     { id: 'info', label: 'Info', icon: Info },
     { id: 'mounts', label: 'Mounts', icon: FolderOpen },
     { id: 'network', label: 'Ports & Network', icon: Network },
@@ -175,8 +166,7 @@ export function MachineDetail({
               </span>
             </div>
             <div className="font-mono-nums text-[11px] text-[var(--text-muted)]">
-              {vm.distro} • {vm.guiEnabled ? 'Desktop + Terminal' : 'Terminal Only'} •{' '}
-              {formatMemory(vm.memoryMiB)} RAM • {vm.cpus} vCPU
+              {vm.distro} • aarch64 (kwemu) • {formatMemory(vm.memoryMiB)} RAM • {vm.cpus} vCPU
             </div>
           </div>
         </div>
@@ -240,7 +230,6 @@ export function MachineDetail({
       {/* Tab Content */}
       <div className="flex-1 overflow-hidden">
         {tab === 'terminal' && <TerminalTab vm={vm} onStart={onStart} />}
-        {tab === 'display' && <DisplayTab vm={vm} onStart={onStart} />}
 
         {tab === 'info' && (
           <div className="h-full overflow-y-auto p-5 space-y-5 max-w-2xl">
@@ -292,19 +281,6 @@ export function MachineDetail({
                     </button>
                   ))}
                 </div>
-              </div>
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <div>
-                  <span className="text-[var(--text-secondary)]">Desktop GUI (Display tab)</span>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    Uses pre-built Desktop image with Xorg + Fluxbox on next restart.
-                  </div>
-                </div>
-                <Switch
-                  checked={vm.guiEnabled}
-                  disabled={vm.distro === 'base'}
-                  onCheckedChange={(checked) => void onUpdate(vm.id, { guiEnabled: checked })}
-                />
               </div>
               <div className="flex items-center justify-between px-4 py-2.5">
                 <span className="text-[var(--text-secondary)]">Auto-start on app launch</span>

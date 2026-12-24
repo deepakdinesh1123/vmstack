@@ -37,7 +37,6 @@ export interface VmConfig {
   mounts: VmMount[]
   portForwards: VmPortForward[]
   networkEnabled: boolean
-  guiEnabled: boolean
   autoStart: boolean
   createdAt: string
 }
@@ -64,7 +63,6 @@ export interface CreateVmInput {
   mounts?: Omit<VmMount, 'id'>[]
   portForwards?: Omit<VmPortForward, 'id'>[]
   networkEnabled?: boolean
-  guiEnabled?: boolean
   autoStart?: boolean
 }
 
@@ -75,7 +73,6 @@ export interface UpdateVmInput {
   mounts?: VmMount[]
   portForwards?: VmPortForward[]
   networkEnabled?: boolean
-  guiEnabled?: boolean
   autoStart?: boolean
 }
 
@@ -171,20 +168,6 @@ export interface VmLogEvent {
   timestamp: string
 }
 
-export interface DisplayFrameEvent {
-  vmId: string
-  width: number
-  height: number
-  data: Uint8Array
-}
-
-export type DisplayInputEvent =
-  | { kind: 'key'; code: string; down: boolean }
-  | { kind: 'move'; x: number; y: number; dx: number; dy: number }
-  | { kind: 'button'; button: number; down: boolean }
-  | { kind: 'wheel'; clicks: number }
-  | { kind: 'releaseAll' }
-
 // Worker ↔ Main process protocol messages
 export type WorkerToMainMessage =
   | { type: 'ready' }
@@ -192,8 +175,6 @@ export type WorkerToMainMessage =
   | { type: 'output'; data: string }
   | { type: 'log'; line: string }
   | { type: 'ports'; activePorts: number[] }
-  | { type: 'display-frame'; width: number; height: number; data: Uint8Array }
-  | { type: 'display-inactive' }
   | { type: 'exited'; code: number; kind?: string }
   | { type: 'error'; message: string }
 
@@ -208,8 +189,5 @@ export type MainToWorkerMessage =
     }
   | { type: 'write'; data: string }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'display-subscribe'; active: boolean }
-  | { type: 'display-resize'; width: number; height: number }
-  | { type: 'display-input'; event: DisplayInputEvent }
   | { type: 'mount-sync'; mounts: VmMount[] }
   | { type: 'stop' }

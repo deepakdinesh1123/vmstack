@@ -3,12 +3,9 @@ import { IPC_CHANNELS } from '../shared/channels'
 import type {
   AppSettings,
   CreateVmInput,
-  DisplayFrameEvent,
-  DisplayInputEvent,
   DistroInfo,
   TerminalDataEvent,
   UpdateVmInput,
-  VmDistro,
   VmLogEvent,
   VmView,
   WispTelemetrySnapshot
@@ -37,25 +34,6 @@ const api = {
   },
   resizeTerminal: (id: string, cols: number, rows: number): void => {
     ipcRenderer.send(IPC_CHANNELS.TERMINAL_RESIZE, id, cols, rows)
-  },
-  subscribeDisplay: (id: string, active: boolean): void => {
-    ipcRenderer.send(IPC_CHANNELS.DISPLAY_SUBSCRIBE, id, active)
-  },
-  resizeDisplay: (id: string, width: number, height: number): void => {
-    ipcRenderer.send(IPC_CHANNELS.DISPLAY_RESIZE, id, width, height)
-  },
-  sendDisplayInput: (id: string, event: DisplayInputEvent): void => {
-    ipcRenderer.send(IPC_CHANNELS.DISPLAY_INPUT, id, event)
-  },
-  onDisplayFrame: (cb: (ev: DisplayFrameEvent) => void): (() => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, ev: DisplayFrameEvent) => cb(ev)
-    ipcRenderer.on(IPC_CHANNELS.DISPLAY_FRAME, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.DISPLAY_FRAME, handler)
-  },
-  onDisplayInactive: (cb: (vmId: string) => void): (() => void) => {
-    const handler = (_e: Electron.IpcRendererEvent, vmId: string) => cb(vmId)
-    ipcRenderer.on(IPC_CHANNELS.DISPLAY_INACTIVE, handler)
-    return () => ipcRenderer.removeListener(IPC_CHANNELS.DISPLAY_INACTIVE, handler)
   },
   getLogs: (id: string): Promise<VmLogEvent[]> => ipcRenderer.invoke(IPC_CHANNELS.VM_LOGS_GET, id),
   clearLogs: (id: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.VM_LOGS_CLEAR, id),

@@ -5,9 +5,7 @@ const { dialog, ipcMain, shell } = electron
 import type {
   AppSettings,
   CreateVmInput,
-  DisplayInputEvent,
-  UpdateVmInput,
-  VmDistro
+  UpdateVmInput
 } from '../shared/types'
 import type { DistroManager } from './vm/distroManager'
 import type { VmStore } from './vm/store'
@@ -44,14 +42,6 @@ export function registerIpcHandlers(ctx: IpcContext): () => void {
     sendToRenderer(IPC_CHANNELS.VM_LOG_EVENT, ev)
   })
 
-  const unsubDisplayFrame = ctx.vmManager.onDisplayFrame((ev) => {
-    sendToRenderer(IPC_CHANNELS.DISPLAY_FRAME, ev)
-  })
-
-  const unsubDisplayInactive = ctx.vmManager.onDisplayInactive((vmId) => {
-    sendToRenderer(IPC_CHANNELS.DISPLAY_INACTIVE, vmId)
-  })
-
   let telemetryTimer: NodeJS.Timeout | null = null
   const unsubWisp = ctx.wispProxy.onTelemetryChange(() => {
     if (telemetryTimer) return
@@ -83,15 +73,6 @@ export function registerIpcHandlers(ctx: IpcContext): () => void {
   })
   ipcMain.on(IPC_CHANNELS.TERMINAL_RESIZE, (_e, id: string, cols: number, rows: number) => {
     ctx.vmManager.resizeTerminal(id, cols, rows)
-  })
-  ipcMain.on(IPC_CHANNELS.DISPLAY_SUBSCRIBE, (_e, id: string, active: boolean) => {
-    ctx.vmManager.setDisplaySubscribed(id, active)
-  })
-  ipcMain.on(IPC_CHANNELS.DISPLAY_RESIZE, (_e, id: string, width: number, height: number) => {
-    ctx.vmManager.resizeDisplay(id, width, height)
-  })
-  ipcMain.on(IPC_CHANNELS.DISPLAY_INPUT, (_e, id: string, event: DisplayInputEvent) => {
-    ctx.vmManager.sendDisplayInput(id, event)
   })
   ipcMain.handle(IPC_CHANNELS.VM_LOGS_GET, (_e, id: string) => ctx.vmManager.getLogs(id))
   ipcMain.handle(IPC_CHANNELS.VM_LOGS_CLEAR, (_e, id: string) => ctx.vmManager.clearLogs(id))
@@ -152,8 +133,6 @@ export function registerIpcHandlers(ctx: IpcContext): () => void {
     unsubState()
     unsubTerminal()
     unsubLogs()
-    unsubDisplayFrame()
-    unsubDisplayInactive()
     unsubWisp()
     if (telemetryTimer) clearTimeout(telemetryTimer)
   }

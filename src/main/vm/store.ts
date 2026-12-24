@@ -49,12 +49,7 @@ export class VmStore {
       return {
         version: 1,
         settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
-        vms: Array.isArray(parsed.vms)
-          ? parsed.vms.map((v) => ({
-              ...v,
-              guiEnabled: v.guiEnabled ?? v.distro !== 'base'
-            }))
-          : []
+        vms: Array.isArray(parsed.vms) ? parsed.vms : []
       }
     } catch {
       return {
@@ -131,7 +126,6 @@ export class VmStore {
       mounts: (input.mounts ?? []).map((m) => ({ ...m, id: randomUUID() })),
       portForwards: (input.portForwards ?? []).map((p) => ({ ...p, id: randomUUID() })),
       networkEnabled: input.networkEnabled ?? true,
-      guiEnabled: input.guiEnabled ?? input.distro !== 'base',
       autoStart: input.autoStart ?? false,
       createdAt: new Date().toISOString()
     }
@@ -188,7 +182,6 @@ export class VmStore {
         protocol
       })),
       networkEnabled: source.networkEnabled,
-      guiEnabled: source.guiEnabled,
       autoStart: false
     })
   }

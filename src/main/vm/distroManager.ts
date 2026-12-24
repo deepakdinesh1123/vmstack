@@ -95,8 +95,9 @@ export class DistroManager {
       })
     }
 
-    // 2. Dynamically published distros from GitHub Release distros.json
+    // 2. Dynamically published distros from GitHub Release distros.json (terminal images for alpha)
     for (const entry of this.cachedManifest) {
+      if (entry.variant === 'desktop' || entry.id.endsWith('-desktop')) continue
       if (seen.has(entry.id)) continue
       seen.add(entry.id)
       const found = this.findCachedFile(entry.id)

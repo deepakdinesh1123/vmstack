@@ -1,5 +1,13 @@
 import { createHash } from 'crypto'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'fs'
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  statSync
+} from 'fs'
 import { join } from 'path'
 import { fetchDistro } from 'unkernel/node'
 import type { RemoteDistroEntry, RemoteDistroManifest } from '../../shared/types'
@@ -64,70 +72,119 @@ export async function fetchRemoteManifest(registryUrl: string): Promise<RemoteDi
   }
 }
 
+async function computeFileSha256(filePath: string): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
+    const hash = createHash('sha256')
+    const stream = createReadStream(filePath)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('end', () => resolve(hash.digest('hex').toLowerCase()))
+    stream.on('error', reject)
+  })
+}
+
 export async function downloadVerifiedErofs(
   url: string,
   destPath: string,
   expectedSha256?: string,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  maxRetries = 5
 ): Promise<string> {
   assertSafeHttpUrl(url)
-  const res = await fetch(url, { redirect: 'follow' })
-  if (!res.ok || !res.body) {
-    throw new Error(`Failed to download image (${res.status}) from ${url}`)
-  }
-
-  const total = Number(res.headers.get('content-length') ?? 0)
-  let loaded = 0
   const tmpPath = `${destPath}.tmp`
-  const hash = createHash('sha256')
-  const out = createWriteStream(tmpPath)
-  const reader = res.body.getReader()
+  let lastPercent = -1
+  let lastError: unknown
 
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) {
-        const buf = Buffer.from(value)
-        hash.update(buf)
-        loaded += buf.byteLength
-        if (!out.write(buf)) {
-          await new Promise<void>((resolve) => out.once('drain', resolve))
-        }
-        if (total > 0) {
-          onProgress?.(Math.min(100, Math.round((loaded / total) * 100)))
-        }
-      }
+  const emitProgress = (pct: number) => {
+    const clamped = Math.min(100, Math.max(0, pct))
+    if (clamped !== lastPercent) {
+      lastPercent = clamped
+      onProgress?.(clamped)
     }
-
-    await new Promise<void>((resolve, reject) => {
-      out.end(() => resolve())
-      out.once('error', reject)
-    })
-
-    if (expectedSha256) {
-      const actual = hash.digest('hex').toLowerCase()
-      if (actual !== expectedSha256.toLowerCase()) {
-        throw new Error(
-          `SHA256 checksum mismatch for ${url} (expected ${expectedSha256}, got ${actual})`
-        )
-      }
-    }
-
-    renameSync(tmpPath, destPath)
-    onProgress?.(100)
-    return destPath
-  } catch (err) {
-    out.destroy()
-    rmSync(tmpPath, { force: true })
-    throw err
   }
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const existingBytes = existsSync(tmpPath) ? statSync(tmpPath).size : 0
+    const headers: Record<string, string> = {}
+    if (existingBytes > 0) {
+      headers.Range = `bytes=${existingBytes}-`
+    }
+
+    try {
+      const res = await fetch(url, { redirect: 'follow', headers })
+
+      // 416 means our tmp file is already at or past EOF
+      if (res.status !== 416) {
+        if (!res.ok || !res.body) {
+          throw new Error(`Failed to download image (${res.status}) from ${url}`)
+        }
+
+        const isResume = res.status === 206 && existingBytes > 0
+        const startOffset = isResume ? existingBytes : 0
+        const contentLength = Number(res.headers.get('content-length') ?? 0)
+        const total = contentLength > 0 ? startOffset + contentLength : 0
+        let loaded = startOffset
+
+        const out = createWriteStream(tmpPath, { flags: isResume ? 'a' : 'w' })
+        const reader = res.body.getReader()
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (value) {
+              const buf = Buffer.from(value)
+              loaded += buf.byteLength
+              if (!out.write(buf)) {
+                await new Promise<void>((resolve) => out.once('drain', resolve))
+              }
+              if (total > 0) {
+                emitProgress(Math.round((loaded / total) * 100))
+              }
+            }
+          }
+
+          await new Promise<void>((resolve, reject) => {
+            out.end(() => resolve())
+            out.once('error', reject)
+          })
+        } catch (streamErr) {
+          out.destroy()
+          throw streamErr
+        }
+      }
+
+      if (expectedSha256) {
+        const actual = await computeFileSha256(tmpPath)
+        if (actual !== expectedSha256.toLowerCase()) {
+          rmSync(tmpPath, { force: true })
+          throw new Error(
+            `SHA256 checksum mismatch for ${url} (expected ${expectedSha256}, got ${actual})`
+          )
+        }
+      }
+
+      renameSync(tmpPath, destPath)
+      emitProgress(100)
+      return destPath
+    } catch (err) {
+      lastError = err
+      const isChecksumError = err instanceof Error && /checksum|sha256/i.test(err.message)
+      if (isChecksumError || attempt === maxRetries) {
+        rmSync(tmpPath, { force: true })
+        throw err
+      }
+      // Exponential backoff before resuming via HTTP Range
+      await new Promise((r) => setTimeout(r, Math.min(4000, 500 * attempt)))
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }
 
-function fileMatchesSha256(filePath: string, expectedSha256?: string): boolean {
+async function fileMatchesSha256(filePath: string, expectedSha256?: string): Promise<boolean> {
   if (!existsSync(filePath)) return false
   if (!expectedSha256) return true
-  const actual = createHash('sha256').update(readFileSync(filePath)).digest('hex').toLowerCase()
+  const actual = await computeFileSha256(filePath)
   return actual === expectedSha256.toLowerCase()
 }
 
@@ -184,7 +241,7 @@ export async function resolveDistroImage(opts: ResolveDistroOptions): Promise<st
     }
   }
 
-  if (existsSync(localPath) && fileMatchesSha256(localPath, entry?.sha256)) {
+  if (existsSync(localPath) && (await fileMatchesSha256(localPath, entry?.sha256))) {
     onProgress?.({ distro: distroId, percent: 100, stage: 'done' })
     return localPath
   }

@@ -3,8 +3,6 @@ import { existsSync, mkdirSync, rmSync } from 'fs'
 import { join } from 'path'
 import type {
   CreateVmInput,
-  DisplayFrameEvent,
-  DisplayInputEvent,
   MainToWorkerMessage,
   TerminalDataEvent,
   UpdateVmInput,
@@ -47,8 +45,6 @@ export class VmManager {
   private readonly terminalListeners = new Set<(ev: TerminalDataEvent) => void>()
   private readonly stateListeners = new Set<(vms: VmView[]) => void>()
   private readonly logListeners = new Set<(ev: VmLogEvent) => void>()
-  private readonly displayFrameListeners = new Set<(ev: DisplayFrameEvent) => void>()
-  private readonly displayInactiveListeners = new Set<(vmId: string) => void>()
 
   constructor(opts: VmManagerOptions) {
     this.userDataDir = opts.userDataDir
@@ -75,16 +71,6 @@ export class VmManager {
   onLog(listener: (ev: VmLogEvent) => void): () => void {
     this.logListeners.add(listener)
     return () => this.logListeners.delete(listener)
-  }
-
-  onDisplayFrame(listener: (ev: DisplayFrameEvent) => void): () => void {
-    this.displayFrameListeners.add(listener)
-    return () => this.displayFrameListeners.delete(listener)
-  }
-
-  onDisplayInactive(listener: (vmId: string) => void): () => void {
-    this.displayInactiveListeners.add(listener)
-    return () => this.displayInactiveListeners.delete(listener)
   }
 
   private emitState(): void {
@@ -252,14 +238,6 @@ export class VmManager {
         } else if (msg.type === 'ports') {
           const rt = this.getRuntime(id)
           this.setRuntime(id, { ...rt, activePorts: msg.activePorts })
-        } else if (msg.type === 'display-frame') {
-          for (const listener of this.displayFrameListeners) {
-            listener({ vmId: id, width: msg.width, height: msg.height, data: msg.data })
-          }
-        } else if (msg.type === 'display-inactive') {
-          for (const listener of this.displayInactiveListeners) {
-            listener(id)
-          }
         } else if (msg.type === 'error') {
           this.appendLog(id, `[error] ${msg.message}`)
           this.setRuntime(id, {
@@ -348,18 +326,6 @@ export class VmManager {
 
   resizeTerminal(id: string, cols: number, rows: number): void {
     this.workers.get(id)?.postMessage({ type: 'resize', cols, rows })
-  }
-
-  setDisplaySubscribed(id: string, active: boolean): void {
-    this.workers.get(id)?.postMessage({ type: 'display-subscribe', active })
-  }
-
-  resizeDisplay(id: string, width: number, height: number): void {
-    this.workers.get(id)?.postMessage({ type: 'display-resize', width, height })
-  }
-
-  sendDisplayInput(id: string, event: DisplayInputEvent): void {
-    this.workers.get(id)?.postMessage({ type: 'display-input', event })
   }
 
   getLogs(id: string): VmLogEvent[] {

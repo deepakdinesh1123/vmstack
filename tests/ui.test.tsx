@@ -38,7 +38,6 @@ const mockVms: VmView[] = [
     mounts: [],
     portForwards: [],
     networkEnabled: true,
-    guiEnabled: true,
     autoStart: false,
     createdAt: '2026-12-23T00:00:00.000Z',
     runtime: { id: 'vm-1', status: 'running', activePorts: [] }
@@ -52,7 +51,6 @@ const mockVms: VmView[] = [
     mounts: [],
     portForwards: [],
     networkEnabled: true,
-    guiEnabled: false,
     autoStart: false,
     createdAt: '2026-12-23T00:00:00.000Z',
     runtime: { id: 'vm-2', status: 'stopped', activePorts: [] }
@@ -113,11 +111,6 @@ describe('VMStack OrbStack-style UI', () => {
       attachTerminal: vi.fn().mockResolvedValue('alpine-dev:~# '),
       writeTerminal: vi.fn(),
       resizeTerminal: vi.fn(),
-      subscribeDisplay: vi.fn(),
-      resizeDisplay: vi.fn(),
-      sendDisplayInput: vi.fn(),
-      onDisplayFrame: vi.fn().mockReturnValue(() => {}),
-      onDisplayInactive: vi.fn().mockReturnValue(() => {}),
       getLogs: vi.fn().mockResolvedValue([]),
       clearLogs: vi.fn().mockResolvedValue(undefined),
       onVmStateChanged: vi.fn().mockReturnValue(() => {}),
@@ -170,18 +163,6 @@ describe('VMStack OrbStack-style UI', () => {
     fireEvent.click(screen.getByText('Network'))
     expect(screen.getByText('Embedded Wisp Proxy')).toBeInTheDocument()
     expect(screen.getByText('ws://127.0.0.1:51234/wisp/')).toBeInTheDocument()
-  })
-
-  it('switches to the Display tab and subscribes to framebuffer updates', async () => {
-    render(<App />)
-
-    await waitFor(() => {
-      expect(screen.getByText('Display')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByText('Display'))
-    expect(window.vmstack.subscribeDisplay).toHaveBeenCalledWith('vm-1', true)
-    expect(screen.getByLabelText('alpine-dev graphical display')).toBeInTheDocument()
   })
 
   it('auto-fills Linux mount path from selected host folder in Mounts tab', async () => {

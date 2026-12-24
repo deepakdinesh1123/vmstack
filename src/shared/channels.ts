@@ -10,16 +10,11 @@ export const IPC_CHANNELS = {
   VM_CLONE: 'vm:clone',
   VM_RESET_DISK: 'vm:reset-disk',
 
-  // Terminal, Display & logs
+  // Terminal & logs
   TERMINAL_ATTACH: 'terminal:attach',
   TERMINAL_WRITE: 'terminal:write',
   TERMINAL_RESIZE: 'terminal:resize',
   TERMINAL_DATA: 'terminal:data',
-  DISPLAY_SUBSCRIBE: 'display:subscribe',
-  DISPLAY_RESIZE: 'display:resize',
-  DISPLAY_INPUT: 'display:input',
-  DISPLAY_FRAME: 'display:frame',
-  DISPLAY_INACTIVE: 'display:inactive',
   VM_LOGS_GET: 'vm:logs-get',
   VM_LOGS_CLEAR: 'vm:logs-clear',
   VM_LOG_EVENT: 'vm:log-event',

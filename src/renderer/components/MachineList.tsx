@@ -113,7 +113,6 @@ export function MachineList({
                     </div>
                     <div className="font-mono-nums truncate text-[11px] text-[var(--text-muted)]">
                       {vm.distro} • {formatMemory(vm.memoryMiB)}
-                      {vm.guiEnabled ? ' • GUI' : ''}
                     </div>
                   </div>
                 </div>
