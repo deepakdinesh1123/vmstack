@@ -49,8 +49,15 @@ jobs:
             VARIANTS=$(jq -cn --arg v "${{ inputs.variant }}" '[$v]')
           fi
 
-          MATRIX=$(jq -cn --argjson d "$DISTROS" --argjson v "$VARIANTS" \
-            '[ $d[] as $distro | $v[] as $variant | { distro: $distro, variant: $variant } ]')
+          MATRIX=$(jq -cn --argjson d "$DISTROS" --argjson v "$VARIANTS" --slurpfile r distros/recipes.json '
+            [
+              $d[] as $distro |
+              ($r[0].distros[] | select(.id == $distro)) as $recipe |
+              $v[] as $variant |
+              select($variant == "terminal" or (($recipe.desktopSetup // []) | length > 0)) |
+              { distro: $distro, variant: $variant }
+            ]
+          ')
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
   build:

@@ -93,10 +93,7 @@
         "distro": "fedora",
         "release": "latest",
         "arch": "arm64"
-      },
-      "desktopSetup": [
-        "dnf install -y --setopt=install_weak_deps=False xorg-x11-server-Xorg xorg-x11-drv-fbdev xorg-x11-drv-libinput fluxbox xterm dejavu-sans-fonts && dnf clean all"
-      ]
+      }
     },
     {
       "id": "opensuse",
@@ -109,10 +106,7 @@
         "distro": "opensuse",
         "release": "tumbleweed",
         "arch": "arm64"
-      },
-      "desktopSetup": [
-        "zypper --non-interactive install --no-recommends xorg-x11-server xf86-video-fbdev xf86-input-libinput fluxbox xterm dejavu-fonts && zypper clean --all"
-      ]
+      }
     },
     {
       "id": "void",

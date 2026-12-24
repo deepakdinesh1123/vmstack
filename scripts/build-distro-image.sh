@@ -136,22 +136,46 @@ if [[ "$VARIANT" == "desktop" ]]; then
 
   sudo mkdir -p "$ROOTFS/etc/X11/xorg.conf.d"
   sudo tee "$ROOTFS/etc/X11/xorg.conf.d/10-vmstack-fbdev.conf" >/dev/null <<'EOF_XORG'
+Section "ServerFlags"
+    Option "AutoAddDevices" "false"
+    Option "DontVTSwitch" "true"
+EndSection
+
 Section "Device"
     Identifier "VMStack Framebuffer"
     Driver "fbdev"
     Option "fbdev" "/dev/fb0"
 EndSection
 
-Section "InputClass"
-    Identifier "VMStack Keyboard"
-    MatchIsKeyboard "on"
-    Driver "libinput"
+Section "Screen"
+    Identifier "VMStack Screen"
+    Device "VMStack Framebuffer"
 EndSection
 
-Section "InputClass"
-    Identifier "VMStack Pointer"
-    MatchIsPointer "on"
+Section "InputDevice"
+    Identifier "VMStack Keyboard"
     Driver "libinput"
+    Option "Device" "/dev/input/event0"
+EndSection
+
+Section "InputDevice"
+    Identifier "VMStack Mouse"
+    Driver "libinput"
+    Option "Device" "/dev/input/event1"
+EndSection
+
+Section "InputDevice"
+    Identifier "VMStack Tablet"
+    Driver "libinput"
+    Option "Device" "/dev/input/event2"
+EndSection
+
+Section "ServerLayout"
+    Identifier "VMStack Layout"
+    Screen "VMStack Screen"
+    InputDevice "VMStack Keyboard" "CoreKeyboard"
+    InputDevice "VMStack Tablet" "CorePointer"
+    InputDevice "VMStack Mouse" "SendCoreEvents"
 EndSection
 EOF_XORG
 fi
@@ -163,13 +187,24 @@ printf '%s\n' "$IMAGE_ID" | sudo tee "$ROOTFS/usr/lib/kw-distro" >/dev/null
 DESKTOP_AUTOSTART=""
 if [[ "$VARIANT" == "desktop" ]]; then
   DESKTOP_AUTOSTART='
+export DISPLAY=:0
 if [ -c /dev/fb0 ] && command -v Xorg >/dev/null 2>&1; then
   (
-    export DISPLAY=:0
-    Xorg :0 -nolisten tcp -noreset >/var/log/xorg.log 2>&1 &
-    sleep 1
-    if command -v fluxbox >/dev/null 2>&1; then
-      fluxbox >/var/log/fluxbox.log 2>&1 &
+    mkdir -p /tmp/.X11-unix /var/log
+    chmod 1777 /tmp/.X11-unix
+    Xorg :0 -nolisten tcp -noreset -sharevts vt1 >/var/log/xorg.log 2>&1 &
+    for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      [ -S /tmp/.X11-unix/X0 ] && break
+      sleep 0.5
+    done
+    if [ -S /tmp/.X11-unix/X0 ]; then
+      if command -v fluxbox >/dev/null 2>&1; then
+        fluxbox >/var/log/fluxbox.log 2>&1 &
+      fi
+      if command -v xterm >/dev/null 2>&1; then
+        sleep 0.5
+        xterm -fa "DejaVu Sans Mono" -fs 11 >/dev/null 2>&1 &
+      fi
     fi
   ) &
 fi'
