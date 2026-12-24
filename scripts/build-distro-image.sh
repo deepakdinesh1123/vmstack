@@ -98,13 +98,16 @@ export HOME=/root
 if [ -x /usr/bin/kwbox ]; then
   /usr/bin/kwbox tty serve &
 fi
+TARGET_SHELL="/bin/sh"
 if [ -x "$SHELL_BIN" ]; then
-  exec "$SHELL_BIN" -l
+  TARGET_SHELL="$SHELL_BIN"
+elif [ -x /bin/bash ]; then
+  TARGET_SHELL="/bin/bash"
 fi
-if [ -x /bin/bash ]; then
-  exec /bin/bash -l
+if [ -c /dev/hvc0 ] && command -v setsid >/dev/null 2>&1; then
+  exec setsid -c "\$TARGET_SHELL" -l </dev/hvc0 >/dev/hvc0 2>&1
 fi
-exec /bin/sh -l
+exec "\$TARGET_SHELL" -l
 EOF
 sudo chmod 0755 "$ROOTFS/usr/local/sbin/kw-init"
 
