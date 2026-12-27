@@ -90,7 +90,7 @@ const mockSettings: AppSettings = {
   keepRunningInTray: true
 }
 
-describe('VMStack OrbStack-style UI', () => {
+describe('VMStack Desktop UI', () => {
   beforeEach(() => {
     class FakeResizeObserver {
       observe() {}
@@ -138,7 +138,7 @@ describe('VMStack OrbStack-style UI', () => {
     vi.restoreAllMocks()
   })
 
-  it('renders the 3-pane OrbStack layout with machines and Wisp status pill', async () => {
+  it('renders the 3-pane desktop layout with machines and Wisp status pill', async () => {
     render(<App />)
 
     await waitFor(() => {

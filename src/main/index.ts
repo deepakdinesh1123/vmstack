@@ -140,7 +140,7 @@ app.whenReady().then(async () => {
     spawnWorker: () => spawnVmWorker()
   })
 
-  // Seed a starter Base Linux machine on first launch for instant OrbStack-like onboarding
+  // Seed a starter Base Linux machine on first launch for instant onboarding
   if (store.listVms().length === 0) {
     vmManager.createVm({
       name: 'linux-base',

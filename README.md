@@ -1,11 +1,11 @@
 # VMStack (Alpha)
 
-An **OrbStack-inspired**, cross-platform desktop Linux VM manager powered by **Electron**, **[Unkernel](https://github.com/pithings/unkernel)** (a real Linux kernel compiled to WebAssembly), and an **embedded Wisp proxy**—running identically across **macOS, Windows, and Linux** with zero hardware hypervisor dependencies.
+A lightweight, cross-platform desktop Linux VM manager powered by **Electron**, **[Unkernel](https://github.com/pithings/unkernel)** (a real Linux kernel compiled to WebAssembly), and an **embedded Wisp proxy**—running identically across **macOS, Windows, and Linux** with zero hardware hypervisor dependencies.
 
 ## Features
 - **Sub-second Linux VMs without a hypervisor:** Runs a real Linux kernel in WebAssembly (`unkernel`) with `kwemu` AArch64 + Wasm JIT—no KVM, Hyper-V, WSL2, or Virtualization.framework required.
 - **Embedded Wisp Proxy:** Loopback-only (`127.0.0.1`), token-authenticated `@mercuryworkshop/wisp-js` server with per-VM online/offline toggles, live RX/TX telemetry, and private/loopback IP policies.
-- **OrbStack-Style Desktop UI:** Three-pane master-detail interface (dark & light themes), embedded `xterm.js` terminal with 128 KB scrollback replay, live 9p host folder mounts, TCP port forwarding, and system tray / menu bar background mode.
+- **Native-Style Desktop UI:** Three-pane master-detail interface (dark & light themes), embedded `xterm.js` terminal with 128 KB scrollback replay, live 9p host folder mounts, TCP port forwarding, and system tray / menu bar background mode.
 - **Pre-built Distro Registry:** Consumes SHA-256 verified `.erofs` images (with automatic HTTP `Range` resume) published by the included GitHub Actions workflow (`Ubuntu 24.04`, `Arch Linux`, `Fedora`, `openSUSE Tumbleweed`, `Void Linux`), alongside `Alpine`, `Debian`, and bundled `Base Linux`.
 
 ## Quick Start

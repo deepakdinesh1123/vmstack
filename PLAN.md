@@ -1,6 +1,6 @@
 # VMStack Implementation Plan
 
-An **OrbStack-like** cross-platform desktop application built with **Electron**, **Unkernel** (a real Linux kernel compiled to WebAssembly), and an **embedded Wisp proxy**, running identically across **macOS, Windows, and Linux** with zero hardware hypervisor dependencies.
+A lightweight cross-platform desktop VM manager built with **Electron**, **Unkernel** (a real Linux kernel compiled to WebAssembly), and an **embedded Wisp proxy**, running identically across **macOS, Windows, and Linux** with zero hardware hypervisor dependencies.
 
 ---
 
@@ -9,7 +9,7 @@ An **OrbStack-like** cross-platform desktop application built with **Electron**,
 ### Core Capabilities
 - **Sub-second Linux VMs on any OS:** Boot real Linux environments (Alpine, Debian, Base/BusyBox, or custom `.erofs` images) using [`unkernel`](https://github.com/pithings/unkernel) (Wasm Linux kernel + `kwemu` AArch64 CPU with Wasm JIT) without requiring KVM, Hyper-V, WSL2, or Virtualization.framework.
 - **Embedded Wisp Proxy:** Run a local, token-authenticated [`@mercuryworkshop/wisp-js`](https://github.com/MercuryWorkshop/wisp-js) server on `127.0.0.1` so every VM gets full TCP/UDP networking (`curl`, `apk`, `apt`, `git`), live connection telemetry, per-VM offline toggles, and optional domain filtering—without TUN/TAP drivers or elevated privileges.
-- **OrbStack-Inspired Desktop UX:** Clean, fast, native-feeling master-detail UI with an embedded `xterm.js` terminal, host folder mounts, port forwarding, distro image management, and a background system tray / menu bar controller.
+- **Clean Desktop UX:** Fast, native-feeling master-detail UI with an embedded `xterm.js` terminal, host folder mounts, port forwarding, distro image management, and a background system tray / menu bar controller.
 - **Cross-Platform Packaging:** First-class builds for macOS (`.dmg`), Windows (NSIS `.exe`), and Linux (`.AppImage`, `.deb`).
 
 ### System Architecture
@@ -17,7 +17,7 @@ An **OrbStack-like** cross-platform desktop application built with **Electron**,
 ```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ Electron Renderer (React + TypeScript + Tailwind + xterm.js)            │
-│  • OrbStack-style 3-pane UI  • Embedded Terminal  • Wisp Inspector      │
+│  • 3-pane master-detail UI   • Embedded Terminal  • Wisp Inspector      │
 │  • Distro Manager            • Port Forwarding    • Mounts & Settings   │
 └───────────────────────────────▲─────────────────────────────────────────┘
                                 │ Typed IPC (preload contextBridge)
@@ -60,9 +60,9 @@ An **OrbStack-like** cross-platform desktop application built with **Electron**,
 
 ---
 
-## 2. OrbStack-Inspired Design Specification
+## 2. Desktop Design Specification
 
-The UI should feel calm, fast, high-density, and native—mirroring OrbStack's desktop design language rather than a generic web dashboard.
+The UI should feel calm, fast, high-density, and native—focused on a clean desktop design language rather than a generic web dashboard.
 
 ### Visual System & Theming
 - **Adaptive Light & Dark Modes** (default to system theme, overridable in Settings):
@@ -140,7 +140,7 @@ The UI should feel calm, fast, high-density, and native—mirroring OrbStack's d
        - Live table of active Wisp TCP/UDP streams originating from this VM.
      - **Logs:** Monospace scrollable kernel boot & serial logs with Copy / Clear buttons.
 4. **New Machine Modal:**
-   - Clean, minimal modal inspired by OrbStack's create dialog:
+   - Clean, minimal create dialog:
      - **Name** (auto-suggested, e.g., `alpine-1`, validated slug)
      - **Distro selector cards** (`Alpine`, `Debian`, `Base (BusyBox)`, or `Custom .erofs`) showing cached vs. download size
      - **Resources** (Memory preset pills: `512 MB`, `1 GB`, `2 GB`, `4 GB` + vCPU count)
@@ -160,7 +160,7 @@ The UI should feel calm, fast, high-density, and native—mirroring OrbStack's d
 | Package Manager | `pnpm` | Standard workspace package manager (`pnpm-lock.yaml`) |
 | Runtime | `electron` | Latest stable with Node/V8 JSPI support |
 | Build Tooling | `electron-vite`, `vite`, `typescript` | Separate main / preload / worker / renderer targets |
-| UI Framework | `react`, `react-dom`, `tailwindcss`, `shadcn/ui`, `lucide-react` | `shadcn/ui` (Radix UI primitives + Tailwind) themed to match OrbStack tokens |
+| UI Framework | `react`, `react-dom`, `tailwindcss`, `shadcn/ui`, `lucide-react` | `shadcn/ui` (Radix UI primitives + Tailwind) with custom dark/light tokens |
 | Terminal | `@xterm/xterm`, `@xterm/addon-fit`, `@xterm/addon-webgl` | Fast native-feeling terminal emulator |
 | VM Engine | `unkernel` | Real Linux kernel in Wasm + `fetchDistro()` + `wispBackend()` |
 | Wisp Proxy | `@mercuryworkshop/wisp-js` | Embedded Wisp server (`@mercuryworkshop/wisp-js/server`) |
@@ -206,7 +206,7 @@ vmstack/
 │       │   ├── useVms.ts            # VM list & live status subscription
 │       │   └── useWisp.ts           # Wisp proxy status & stream telemetry subscription
 │       ├── components/
-│       │   ├── ui/                  # shadcn/ui primitives styled with OrbStack tokens
+│       │   ├── ui/                  # shadcn/ui primitives styled with theme tokens
 │       │   ├── Sidebar.tsx          # Left navigation rail + Wisp status footer
 │       │   ├── MachineList.tsx      # Middle pane list + search filter + quick actions
 │       │   ├── MachineDetail.tsx    # Right pane header + segmented tabs
@@ -215,7 +215,7 @@ vmstack/
 │       │   ├── MountsTab.tsx        # Host-to-guest folder mounts manager
 │       │   ├── PortsNetworkTab.tsx  # Port forwards + per-VM Wisp streams + offline toggle
 │       │   ├── LogsTab.tsx          # Kernel & serial log viewer
-│       │   ├── CreateVmModal.tsx    # OrbStack-style New Machine dialog
+│       │   ├── CreateVmModal.tsx    # New Machine dialog
 │       │   ├── ImagesView.tsx       # Cached distros & download/delete controls
 │       │   ├── NetworkView.tsx      # Global Wisp proxy dashboard & active streams
 │       │   └── SettingsView.tsx     # Theme, Wisp port, default RAM/vCPU, cache dir
@@ -242,9 +242,9 @@ Follow each phase in order. Complete and verify all criteria in a phase before m
   - Verify JSPI availability (`typeof WebAssembly.Suspending === 'function'`), receive VM config + Wisp URL/token over `process.parentPort`, and boot `unkernel` via `createKernel(...)` using the installed SDK's exact `wispBackend` signature.
   - Forward `vm.onOutput` bytes to parent, accept `write` / `resize` / `stop` messages, and report `exited` events cleanly.
 - [ ] Implement minimal `src/main/vm/vmManager.ts` (including a 128 KB per-VM terminal output ring buffer replayed on attach), `src/main/ipc.ts`, and `src/preload/index.ts`.
-- [ ] Build the initial OrbStack-styled 3-pane shell (`Sidebar`, `MachineList`, `MachineDetail`, `TerminalTab`) with `xterm.js`.
+- [ ] Build the initial 3-pane shell (`Sidebar`, `MachineList`, `MachineDetail`, `TerminalTab`) with `xterm.js`.
 - **Verification:**
-  - App launches in dev mode with OrbStack dark/light theme and single-instance lock active.
+  - App launches in dev mode with dark/light theme and single-instance lock active.
   - Clicking **Start** on a default Alpine VM boots in ~1s and renders an interactive Linux prompt in `TerminalTab` (scrollback persists across tab switches).
   - Running `apk update` or `curl -I https://example.com` inside the VM succeeds via the embedded Wisp proxy.
 
@@ -260,7 +260,7 @@ Follow each phase in order. Complete and verify all criteria in a phase before m
   - Can create two VMs (e.g., `alpine-1` and `debian-1`), run both concurrently, switch tabs seamlessly, install a package in one, restart it, and confirm the installed package persists.
   - Mounting a host directory makes host files visible inside the guest.
 
-### Phase 3: Networking, Wisp Observability & OrbStack Polish
+### Phase 3: Networking, Wisp Observability & Desktop Polish
 - [ ] Implement `src/main/wisp/telemetry.ts` to tag Wisp sessions by VM ID (`/wisp/<vmId>?token=<secret>`) and wrap each upgraded `net.Socket` to emit live connection state and byte throughput counters per VM.
 - [ ] Implement per-VM network controls: Online/Offline toggle (reject/terminate upgrades for offline VMs in `proxyServer.ts`) and configurable Wisp server hostname/IP filtering options (`allow_private_ips` / `allow_loopback_ips` / allowlist or blocklist).
 - [ ] Implement `src/main/vm/portForwarder.ts` (invoked directly inside `vmWorker.ts` to avoid TCP-over-IPC overhead) and `PortsNetworkTab.tsx` so guest services can be exposed on `127.0.0.1:<hostPort>` with clickable links.

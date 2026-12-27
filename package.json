@@ -1,7 +1,7 @@
 {
   "name": "vmstack",
   "version": "0.1.0",
-  "description": "OrbStack-like cross-platform Linux VM manager powered by Electron, Unkernel, and an embedded Wisp proxy",
+  "description": "Cross-platform Linux VM manager powered by Electron, Unkernel, and an embedded Wisp proxy",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
